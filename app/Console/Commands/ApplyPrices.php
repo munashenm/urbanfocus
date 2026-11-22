@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Support\ManualPriceLock;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -9,7 +10,9 @@ use Illuminate\Support\Facades\Schema;
 /**
  * Bulk-apply target prices (incl VAT) from a CSV with columns SKU,target_price_incl.
  * Updates ONLY products.price; clears sale_price when it is >= the new price.
- * Nothing else (name, images, categories, descriptions, published status, cost) is touched.
+ * Nothing else (name, images, categories, descriptions, published status, cost) is touched,
+ * except that every matched SKU gets the manual price lock (products.price_locked_at), so
+ * supplier syncs and repricers may later raise the price but never lower it.
  */
 class ApplyPrices extends Command
 {
@@ -59,6 +62,7 @@ class ApplyPrices extends Command
         $lines = [];
 
         foreach (array_chunk($targets, 100, true) as $chunk) {
+            $lockIds = [];
             $q = DB::table('products')->whereIn('sku', array_keys($chunk));
             if ($soft) {
                 $q->whereNull('deleted_at');
@@ -73,6 +77,7 @@ class ApplyPrices extends Command
                     continue;
                 }
                 $s['found']++;
+                $lockIds[] = $p->id;
                 $old = (float) $p->price;
                 $clearSale = $p->sale_price !== null && (float) $p->sale_price > 0 && (float) $p->sale_price >= $new;
                 if (abs($old - $new) < 0.01 && ! $clearSale) {
@@ -89,6 +94,10 @@ class ApplyPrices extends Command
                 }
                 $s['changed']++;
                 $lines[] = sprintf('%s R%s -> R%s%s', $sku, $old, $new, $clearSale ? ' (sale cleared)' : '');
+            }
+            if (! $dry && $lockIds !== [] && ManualPriceLock::available()) {
+                DB::table('products')->whereIn('id', $lockIds)->update([ManualPriceLock::column() => now()]);
+                $s['locked'] = ($s['locked'] ?? 0) + count($lockIds);
             }
             usleep(200000); // be gentle on shared hosting
         }

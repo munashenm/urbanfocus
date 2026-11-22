@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\ManualPriceLock;
 use App\Models\Product;
 
 class ProductPricingService
@@ -155,6 +156,8 @@ class ProductPricingService
         if ($newPrice <= 0) {
             return false;
         }
+        // Manual price lock: may raise, never lower.
+        $newPrice = ManualPriceLock::guard($product, (float) $newPrice);
 
         $updates = [
             'cost_price' => $cost,

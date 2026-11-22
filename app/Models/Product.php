@@ -91,6 +91,7 @@ class Product extends Model
             'is_deal' => 'boolean',
             'is_active' => 'boolean',
             'is_oos_listable' => 'boolean',
+            'price_locked_at' => 'datetime',
             'specifications' => 'array',
             'last_synced_at' => 'datetime',
             'last_in_stock_at' => 'datetime',

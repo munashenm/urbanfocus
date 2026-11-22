@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Support\ManualPriceLock;
 use App\Models\Product;
 use App\Services\BlackFridaySpecialService;
 use Illuminate\Console\Command;
@@ -72,7 +73,7 @@ class SyncSyntechStock extends Command
         $hasSynced = Schema::hasColumn('products', 'last_synced_at');
 
         foreach (array_chunk(array_values($tagged), max(1, $cfg['chunk_size'])) as $ids) {
-            foreach (Product::whereIn('id', $ids)->get(['id', 'sku', 'supplier_sku', 'price', 'sale_price', 'cost_price', 'stock_quantity', 'in_stock']) as $p) {
+            foreach (Product::whereIn('id', $ids)->get(array_merge(['id', 'sku', 'supplier_sku', 'price', 'sale_price', 'cost_price', 'stock_quantity', 'in_stock'], ManualPriceLock::selectColumns())) as $p) {
                 $s['checked']++;
                 $f = $feed[$this->norm($p->supplier_sku ?: $p->sku)] ?? $feed[$this->norm($p->sku)] ?? null;
                 $upd = [];
@@ -100,6 +101,10 @@ class SyncSyntechStock extends Command
                     if ($f['cost'] > 0) {
                         $price = $this->floorPrice($f['cost'], $f['tier'], $f['rrp'] ?? 0.0);
                         $old = (float) $p->price;
+                        if (ManualPriceLock::blocks($p, $price)) {
+                            $s['price_locked'] = ($s['price_locked'] ?? 0) + 1; // manual price: raise only
+                            $price = ManualPriceLock::guard($p, $price);
+                        }
                         $big = $old > 0 && abs($price - $old) / $old > $cfg['max_price_change'];
                         if (abs($price - $old) >= 0.01 || abs((float) $p->cost_price - $f['cost']) >= 0.01) {
                             if ($big && ! $this->option('force-prices')) {
