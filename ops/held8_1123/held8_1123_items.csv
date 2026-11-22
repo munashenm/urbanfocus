@@ -1,0 +1,9 @@
+SKU,action,target_price_incl,expected_current_price
+910202,price,470,350
+DS-K4H258S,price,470,460
+EAP215-BRIDGE-KIT,price_oos,2550,2200
+ARCHER MR402,oos,,1200
+02355NCG,oos,,12350
+UA-HUB-GATE,oos,,6190
+UF-WIFI6,oos,,2330
+E1504TA-N82B0W,oos,,8400
