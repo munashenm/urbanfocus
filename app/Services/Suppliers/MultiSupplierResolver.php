@@ -15,7 +15,8 @@ use Carbon\CarbonInterface;
  *  - Effective cost = the preferred offer's cost.
  *  - Selling price = tiers on that cost (AstrumApi::tieredPrice: 20% <R500, 15% R500-R5,000,
  *    10% >R5,000, R201 shipping over R1,500, rounded up to R10 / R1, never below the 8%
- *    no-loss price), and never lowering a price_locked_at manual price.
+ *    no-loss price), and never lowering a price_locked_at manual price. With
+ *    suppliers.multi.raise_only (default true) it never lowers ANY current price.
  *  - In stock when any counting offer exists; stock quantity = sum of counting offers.
  *  - Black Friday items and products on sale are left untouched.
  *  - Conflicts are reported, not resolved silently: when the cheapest supplier is one whose
@@ -88,6 +89,9 @@ class MultiSupplierResolver
             $guarded = ManualPriceLock::guard($p, $target);
             if ($guarded !== $target) {
                 $out['price_note'] = 'manual_lock_kept';
+            } elseif (($multi['raise_only'] ?? true) && $current > 0 && $target < $current) {
+                $guarded = $current; // decision 4: raises only, never cut a current price
+                $out['price_note'] = 'raise_only_kept';
             }
             $max = (float) ($multi['max_price_change'] ?? 0.40);
             if ($current > 0 && abs($guarded - $current) / $current > $max) {

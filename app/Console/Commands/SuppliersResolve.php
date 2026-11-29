@@ -60,7 +60,7 @@ class SuppliersResolve extends Command
         $hasSupplierCost = Schema::hasColumn('products', 'supplier_cost_price');
         $plans = [];
         $stats = ['multi_products' => count($ids), 'black_friday' => 0, 'price_up' => 0, 'price_down' => 0, 'cost_changed' => 0,
-            'to_in_stock' => 0, 'to_oos' => 0, 'qty_changed' => 0, 'conflicts' => 0, 'held_big_change' => 0, 'manual_lock_kept' => 0, 'unchanged' => 0];
+            'to_in_stock' => 0, 'to_oos' => 0, 'qty_changed' => 0, 'conflicts' => 0, 'held_big_change' => 0, 'manual_lock_kept' => 0, 'raise_only_kept' => 0, 'unchanged' => 0];
 
         foreach (array_chunk($ids, 300) as $chunk) {
             $offers = DB::table('product_supplier_offers')->whereIn('product_id', $chunk)->get()->groupBy('product_id');

@@ -47,6 +47,7 @@ class MultiSupplierTest extends TestCase
             'suppliers.multi.report_dir' => "$this->dir/reports",
             'suppliers.multi.backup_dir' => "$this->dir/backups",
             'suppliers.multi.enabled' => false,
+            'suppliers.multi.raise_only' => true,
             'suppliers.multi.preference' => ['syntech', 'esquire', 'astrum', 'pinnacle', 'miro', 'scoop'],
             'black_friday.ends_at' => '2020-01-01 00:00:00', // sale over unless a test says otherwise
         ]);
@@ -229,6 +230,7 @@ class MultiSupplierTest extends TestCase
 
     public function test_cheapest_fresh_in_stock_supplier_sets_cost_and_tier_price(): void
     {
+        config(['suppliers.multi.raise_only' => false]); // pure rule; raise-only covered below
         $r = $this->resolve([], [
             $this->o('syntech', 520, 4),
             $this->o('esquire', 480, 2),
@@ -294,7 +296,7 @@ class MultiSupplierTest extends TestCase
 
     public function test_resolve_dry_run_reports_and_apply_needs_the_flag(): void
     {
-        $p = Product::factory()->create(['sku' => 'MS-1', 'price' => 1000, 'cost_price' => 500, 'stock_quantity' => 0, 'in_stock' => false]);
+        $p = Product::factory()->create(['sku' => 'MS-1', 'price' => 700, 'cost_price' => 500, 'stock_quantity' => 0, 'in_stock' => false]);
         foreach ([['syntech', 600, 3], ['astrum', 650, 1]] as [$s, $c, $q]) {
             DB::table('product_supplier_offers')->insert(['product_id' => $p->id, 'supplier' => $s, 'cost_excl' => $c, 'stock_qty' => $q,
                 'feed_updated_at' => now()->subHour(), 'created_at' => now(), 'updated_at' => now()]);
@@ -317,6 +319,31 @@ class MultiSupplierTest extends TestCase
 
         $this->artisan('suppliers:resolve', ['--rollback' => "$this->dir/backups/multisupplier-before-r2.jsonl"])->assertExitCode(0);
         $this->assertFalse((bool) $p->fresh()->in_stock);
+        $this->assertSame(700.0, (float) $p->fresh()->price);
+    }
+
+    public function test_raise_only_never_cuts_a_current_price_but_still_raises(): void
+    {
+        // Default (decision 4): the cheaper tier price is NOT applied to an unlocked product
+        // (covers Syntech's higher v3 sync price too).
+        $r = $this->resolve(['price' => 1000], [$this->o('syntech', 480, 2), $this->o('astrum', 500, 1)]);
+        $this->assertLessThan(1000, $r['target_price']);
+        $this->assertSame(1000.0, $r['new_price']);
+        $this->assertSame('raise_only_kept', $r['price_note']);
+
+        // Raises still happen.
+        $r = $this->resolve(['price' => 600], [$this->o('syntech', 480, 2), $this->o('astrum', 500, 1)]);
+        $this->assertSame((float) AstrumApi::tieredPrice(480)['price'], $r['new_price']);
+        $this->assertGreaterThan(600, $r['new_price']);
+
+        // End to end through suppliers:resolve --apply with the flag on.
+        $p = Product::factory()->create(['sku' => 'RO-1', 'price' => 1000, 'cost_price' => 500]);
+        foreach ([['syntech', 480, 3], ['astrum', 500, 1]] as [$s, $c, $q]) {
+            DB::table('product_supplier_offers')->insert(['product_id' => $p->id, 'supplier' => $s, 'cost_excl' => $c, 'stock_qty' => $q,
+                'feed_updated_at' => now()->subHour(), 'created_at' => now(), 'updated_at' => now()]);
+        }
+        config(['suppliers.multi.enabled' => true]);
+        $this->artisan('suppliers:resolve', ['--apply' => true, '--stamp' => 'ro'])->assertExitCode(0);
         $this->assertSame(1000.0, (float) $p->fresh()->price);
     }
 

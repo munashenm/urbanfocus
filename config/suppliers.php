@@ -95,6 +95,10 @@ return [
         ))))),
         'report_dir' => storage_path('app/reports'),
         'backup_dir' => storage_path('app/sale-backups'),
+        // Decision 4 (29 Nov 2026): the rule only ever RAISES a current price, never lowers it,
+        // so switching MULTI_SUPPLIER_ENABLED on can never cut a price (incl. below what the
+        // Syntech sync's v3 pricing gives). Only change after Munashe approves lowering.
+        'raise_only' => (bool) env('MULTI_SUPPLIER_RAISE_ONLY', true),
         // Safety: refuse to apply a price move bigger than this fraction in one run.
         'max_price_change' => (float) env('MULTI_SUPPLIER_MAX_PRICE_CHANGE', 0.40),
     ],
