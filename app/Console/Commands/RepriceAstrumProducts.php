@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Support\ManualPriceLock;
 use App\Models\Product;
 use App\Services\AstrumApi;
 use Illuminate\Console\Command;
@@ -160,6 +161,16 @@ class RepriceAstrumProducts extends Command
             }
             $t = AstrumApi::tieredPrice($cost);
             $new = (int) $t['price'];
+            if (ManualPriceLock::blocks($p, (float) $new)) {
+                $s['skipped_locked'] = ($s['skipped_locked'] ?? 0) + 1;
+                $rows[] = [
+                    'decision' => 'SKIP_PRICE_LOCKED', 'sku' => $sku, 'id' => $p->id,
+                    'old_price' => $current, 'new_price' => $new, 'tier' => $t['tier'] ?? '',
+                    'is_active' => (int) (bool) $p->is_active,
+                    'note' => 'manual price lock: never lowered by repricing',
+                ];
+                continue;
+            }
             if (($t['tier'] ?? '') === '20%') {
                 $s['tier_20']++;
             } elseif (($t['tier'] ?? '') === '15%') {
@@ -213,7 +224,7 @@ class RepriceAstrumProducts extends Command
     {
         $out = [];
         foreach (array_chunk($skus, 500) as $part) {
-            foreach (Product::whereIn('sku', $part)->get(['id', 'sku', 'price', 'cost_price', 'is_active']) as $p) {
+            foreach (Product::whereIn('sku', $part)->get(array_merge(['id', 'sku', 'price', 'cost_price', 'is_active'], ManualPriceLock::selectColumns())) as $p) {
                 $out[strtoupper(trim((string) $p->sku))] = $p;
             }
         }

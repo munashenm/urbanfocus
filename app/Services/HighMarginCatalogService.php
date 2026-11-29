@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\ManualPriceLock;
 use App\Models\Brand;
 use App\Models\Product;
 use App\Models\ProductImage;
@@ -517,7 +518,7 @@ class HighMarginCatalogService
         }
 
         if ($updatePrice) {
-            $payload['price'] = $this->retailPrice($item);
+            $payload['price'] = ManualPriceLock::guard($product, (float) $this->retailPrice($item));
             $payload['cost_price'] = $this->impliedCostPrice($item);
         }
 

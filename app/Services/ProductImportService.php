@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\ManualPriceLock;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductImage;
@@ -467,7 +468,7 @@ class ProductImportService
             'description' => $data['description'] ?? '',
             'cost_price' => $costPrice,
             'supplier_cost_price' => $rawSupplierCost > 0 ? $rawSupplierCost : ($existing?->supplier_cost_price),
-            'price' => $regularPrice,
+            'price' => $existing ? ManualPriceLock::guard($existing, (float) $regularPrice) : $regularPrice,
             'sale_price' => $salePrice > 0 && $salePrice < $regularPrice ? $salePrice : null,
             'stock_quantity' => $stockQty,
             'manage_stock' => true,

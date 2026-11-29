@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Support\ManualPriceLock;
 use App\Models\Product;
 use App\Services\BlackFridaySpecialService;
 use Illuminate\Console\Command;
@@ -74,7 +75,7 @@ class SyncEsquireStock extends Command
         }
 
         $products = Product::whereIn('id', array_values($linked))
-            ->get(['id', 'sku', 'supplier_sku', 'brand', 'price', 'sale_price', 'cost_price', 'stock_quantity', 'in_stock']);
+            ->get(array_merge(['id', 'sku', 'supplier_sku', 'brand', 'price', 'sale_price', 'cost_price', 'stock_quantity', 'in_stock'], ManualPriceLock::selectColumns()));
 
         // Price sanity: compare proposed v3 prices with current prices before touching anything.
         $priceNote = $doPrices ? 'prices ON' : 'prices OFF (ESQUIRE_PRICE_BASIS=stock_only)';
@@ -132,6 +133,10 @@ class SyncEsquireStock extends Command
                         $cost = $f['price'];
                         $price = $this->floorPrice($cost, $f['tier']);
                         $old = (float) $p->price;
+                        if (ManualPriceLock::blocks($p, $price)) {
+                            $s['price_locked'] = ($s['price_locked'] ?? 0) + 1; // manual price: raise only
+                            $price = ManualPriceLock::guard($p, $price);
+                        }
                         if ($this->salePriceIsProtected($p)) {
                             if (abs((float) $p->cost_price - $cost) >= 0.01) {
                                 $upd['cost_price'] = $cost;

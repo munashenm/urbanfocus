@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\ManualPriceLock;
 use App\Models\Product;
 use App\Models\ProductImage;
 use Illuminate\Support\Collection;
@@ -319,7 +320,7 @@ class TargetRangeCatalogService
         ];
 
         if ($updatePrice) {
-            $payload['price'] = $this->retailStreetPrice($item);
+            $payload['price'] = ManualPriceLock::guard($product, (float) $this->retailStreetPrice($item));
             $payload['cost_price'] = $this->impliedCostPrice($item);
         }
 

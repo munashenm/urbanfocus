@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Support\ManualPriceLock;
 use App\Models\Product;
 use App\Services\AstrumApi;
 use Illuminate\Console\Command;
@@ -252,6 +253,12 @@ class SyncAstrumStock extends Command
         $current = (float) ($p->price ?? 0);
         $prop = AstrumApi::proposePrice($cost, $current > 0 ? $current : null, $maxChange);
         $new = (int) $prop['price'];
+        if (ManualPriceLock::blocks($p, (float) $new)) {
+            // Manual price: syncs may raise it but never lower it.
+            $s['price_locked'] = ($s['price_locked'] ?? 0) + 1;
+            $lists['price_locked'][] = "$sku kept ".(int) $current.' (proposed '.$new.')';
+            $new = (int) round($current);
+        }
         if ($current <= 0) {
             $upd['price'] = $new;
             $s['price_set']++;
@@ -380,7 +387,7 @@ class SyncAstrumStock extends Command
     /** @return array<string,object> upper(sku) => product */
     protected function loadProducts(array $skus): array
     {
-        $cols = ['id', 'sku', 'price', 'cost_price', 'stock_quantity', 'in_stock', 'barcode'];
+        $cols = array_merge(['id', 'sku', 'price', 'cost_price', 'stock_quantity', 'in_stock', 'barcode'], ManualPriceLock::selectColumns());
         $out = [];
         foreach (array_chunk($skus, 500) as $part) {
             foreach (Product::whereIn('sku', $part)->get($cols) as $p) {
@@ -415,7 +422,8 @@ class SyncAstrumStock extends Command
             .'  listed_not_on_site: '.implode(', ', $l['not_on_site'] ?? [])."\n"
             .'  kept_in_stock_other_supplier: '.implode(', ', $l['kept_other_supplier'] ?? [])."\n"
             .'  price_raised: '.implode(', ', $l['price_raised'] ?? [])."\n"
-            .'  price_lowered: '.implode(', ', $l['price_lowered'] ?? [])."\n";
+            .'  price_lowered: '.implode(', ', $l['price_lowered'] ?? [])."\n"
+            .'  price_locked (manual, not lowered): '.implode(', ', $l['price_locked'] ?? [])."\n";
         $logFile = $cfg['log_file'] ?? storage_path('logs/astrum_sync.log');
         $logDir = dirname($logFile);
         if (! is_dir($logDir)) {
