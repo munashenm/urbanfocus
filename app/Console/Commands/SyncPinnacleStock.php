@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Product;
+use App\Support\MultiSupplier;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -67,6 +68,8 @@ class SyncPinnacleStock extends Command
 
         // 2. SKU list -> products on our site
         $listed = $this->readSkuList($cfg['sku_file']);
+        // Multi-supplier products are handled by suppliers:resolve when MULTI_SUPPLIER_ENABLED (no-op otherwise).
+        $listed = MultiSupplier::withoutOwnedSkus($listed);
         if ($listed === []) {
             return $this->stop('SKU list is empty or missing: storage/app/pinnacle/skus.txt');
         }

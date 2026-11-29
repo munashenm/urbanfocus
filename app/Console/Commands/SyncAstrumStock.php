@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Support\ManualPriceLock;
+use App\Support\MultiSupplier;
 use App\Models\Product;
 use App\Services\AstrumApi;
 use Illuminate\Console\Command;
@@ -77,6 +78,8 @@ class SyncAstrumStock extends Command
         }
 
         $listed = $this->readSkuList($cfg['sku_file'] ?? ($dir.'/skus.txt'));
+        // Multi-supplier products are handled by suppliers:resolve when MULTI_SUPPLIER_ENABLED (no-op otherwise).
+        $listed = MultiSupplier::withoutOwnedSkus($listed);
         if ($listed === []) {
             return $this->stop('SKU list is empty or missing: storage/app/astrum/skus.txt');
         }
