@@ -168,6 +168,15 @@ class BlackFridaySpecialService
     }
 
     /**
+     * True while the sale runs (until ends_at) for any product listed in a Black Friday
+     * offer, priced or not. Automated multi-supplier changes leave these untouched.
+     */
+    public function isActiveOfferItem(Product $product): bool
+    {
+        return ! now()->gt($this->endsAt()) && $this->offerFor($product) !== null;
+    }
+
+    /**
      * @return list<string>
      */
     public function introductorySkus(): array

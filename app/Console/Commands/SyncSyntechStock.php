@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Support\ManualPriceLock;
+use App\Support\MultiSupplier;
 use App\Models\Product;
 use App\Services\BlackFridaySpecialService;
 use Illuminate\Console\Command;
@@ -55,6 +56,8 @@ class SyncSyntechStock extends Command
         }
 
         $tagged = $this->taggedSkus($cfg);
+        // Multi-supplier products are handled by suppliers:resolve when MULTI_SUPPLIER_ENABLED (no-op otherwise).
+        $tagged = MultiSupplier::withoutOwned($tagged);
         if ($tagged === []) {
             return $this->stop('No Syntech-tagged products found (supplier_name / skus.txt).');
         }

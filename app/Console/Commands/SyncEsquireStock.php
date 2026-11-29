@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Support\ManualPriceLock;
+use App\Support\MultiSupplier;
 use App\Models\Product;
 use App\Services\BlackFridaySpecialService;
 use Illuminate\Console\Command;
@@ -61,6 +62,8 @@ class SyncEsquireStock extends Command
         }
 
         $linked = $this->linkedSkus($cfg);
+        // Multi-supplier products are handled by suppliers:resolve when MULTI_SUPPLIER_ENABLED (no-op otherwise).
+        $linked = MultiSupplier::withoutOwned($linked);
         if ($linked === []) {
             return $this->stop('No Esquire-linked products found (supplier_name / skus.txt).');
         }

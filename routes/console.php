@@ -25,3 +25,10 @@ Schedule::command('chat:weekly-summary')
     ->weeklyOn(1, '08:00')
     ->timezone('Africa/Johannesburg')
     ->withoutOverlapping();
+
+// Multi-supplier rule (config/suppliers.php). Scheduled ONLY when MULTI_SUPPLIER_ENABLED=true;
+// off by default, so nothing here runs until Munashe switches it on.
+if (config('suppliers.multi.enabled')) {
+    Schedule::command('suppliers:offers-refresh --astrum-api')->hourlyAt(50)->withoutOverlapping();
+    Schedule::command('suppliers:resolve --apply')->hourlyAt(55)->withoutOverlapping();
+}
