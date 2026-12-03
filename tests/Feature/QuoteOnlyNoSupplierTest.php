@@ -164,6 +164,43 @@ class QuoteOnlyNoSupplierTest extends TestCase
         $this->assertNull($backfill->latestBackup($this->backupDir.'-none'));
     }
 
+    public function test_backfill_binds_mixed_numeric_and_alphanumeric_skus_as_strings(): void
+    {
+        $numeric = $this->catalogueProduct('910201', ['slug' => 'qo-num']);
+        $alpha = $this->catalogueProduct('DS-2CD2387G2-LU', ['slug' => 'qo-alpha']);
+
+        $bindings = [];
+        DB::listen(function ($query) use (&$bindings) {
+            if (! str_contains(strtolower($query->sql), 'sku')) {
+                return;
+            }
+            foreach ($query->bindings as $binding) {
+                $bindings[] = $binding;
+            }
+        });
+
+        $result = (new QuoteOnlyBackfill)->plan(['910201', 'DS-2CD2387G2-LU']);
+
+        $this->assertSame('apply', $result['rows'][0]['action']);
+        $this->assertSame('apply', $result['rows'][1]['action']);
+        $this->assertSame($numeric->id, $result['rows'][0]['product']->id);
+        $this->assertSame($alpha->id, $result['rows'][1]['product']->id);
+
+        $wanted = ['910201', 'DS-2CD2387G2-LU'];
+        $seen = [];
+        foreach ($bindings as $binding) {
+            if (is_int($binding) && in_array((string) $binding, $wanted, true)) {
+                $this->fail('SKU binding must be a string, got int '.$binding);
+            }
+            if (is_string($binding) && in_array($binding, $wanted, true)) {
+                $seen[$binding] = true;
+            }
+        }
+        foreach ($wanted as $sku) {
+            $this->assertArrayHasKey($sku, $seen, "expected string binding for SKU {$sku}");
+        }
+    }
+
     public function test_committed_sku_list_is_the_seventy_and_never_carries_costs(): void
     {
         $backfill = new QuoteOnlyBackfill;

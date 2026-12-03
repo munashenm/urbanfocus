@@ -59,7 +59,10 @@ class QuoteOnlyBackfill
         }
         fclose($fh);
 
-        return array_values($skus);
+        // Values are already strings; strval keeps them that way even if a
+        // numeric-looking SKU had been used as an array key (PHP would cast
+        // the key to int, which breaks MySQL whereIn('sku', ...) in strict mode).
+        return array_map('strval', array_values($skus));
     }
 
     /**
@@ -73,8 +76,8 @@ class QuoteOnlyBackfill
         $apply = 0;
 
         $found = [];
-        foreach (array_chunk($skus, 200) as $chunk) {
-            $upper = array_map('strtoupper', $chunk);
+        foreach (array_chunk(array_map('strval', $skus), 200) as $chunk) {
+            $upper = array_map(fn ($sku) => strtoupper((string) $sku), $chunk);
             foreach (Product::query()->whereIn(DB::raw('UPPER(TRIM(sku))'), $upper)->get() as $product) {
                 $found[strtoupper(trim((string) $product->sku))][] = $product;
             }
