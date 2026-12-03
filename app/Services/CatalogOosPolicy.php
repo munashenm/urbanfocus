@@ -129,6 +129,11 @@ class CatalogOosPolicy
      */
     public static function isEligible($product): bool
     {
+        // Request-a-quote listings are shown on purpose; they only need a name.
+        if ($product instanceof Product && $product->isQuoteOnly()) {
+            return self::hasUsableName($product);
+        }
+
         if (! self::hasUsableName($product) || ! self::hasCost($product) || ! self::hasRealImage($product)) {
             return false;
         }
@@ -141,6 +146,11 @@ class CatalogOosPolicy
 
     public static function isOutOfStock($product): bool
     {
+        // Request-a-quote listings are not "stale out of stock": never auto-hide them.
+        if ($product instanceof Product && $product->isQuoteOnly()) {
+            return false;
+        }
+
         if (data_get($product, 'manage_stock')) {
             return (int) data_get($product, 'stock_quantity', 0) <= 0;
         }

@@ -1,7 +1,7 @@
 @php
     $discount = $product->discountPercent();
 @endphp
-<div class="product-card h-100{{ $product->isAvailable() ? '' : ' is-unavailable' }}">
+<div class="product-card h-100{{ $product->isAvailable() || $product->isQuoteOnly() ? '' : ' is-unavailable' }}">
     <a href="{{ route('products.show', $product) }}" class="product-card-image d-block">
         <img src="{{ $product->display_image_url }}" alt="{{ $product->imageAlt() }}" loading="lazy" width="300" height="300" decoding="async">
         @if($product->showsPromoBadge())
@@ -31,7 +31,7 @@
                     <span class="price-current">R {{ number_format($product->effective_price, 2) }}</span>
                 @endif
             </div>
-            <div class="product-stock {{ $product->isAvailable() ? 'in-stock' : 'out-stock' }}">
+            <div class="product-stock {{ $product->isAvailable() || $product->isQuoteOnly() ? 'in-stock' : 'out-stock' }}">
                 {{ $product->availabilityLabel() }}
             </div>
             @if($product->isQuoteOnly())

@@ -36,10 +36,12 @@ class HighMarginCatalogTest extends TestCase
         $this->assertSame(2749.00, (float) $tester->price);
         $this->assertSame('NOYAFA', $tester->brand);
         $this->assertSame('TEST-A', $tester->model_number);
-        $this->assertSame('available_on_order', $tester->availabilityKey());
-        $this->assertSame('AVAILABLE ON ORDER', $tester->availabilityLabel());
-        $this->assertSame('backorder', $tester->googleFeedAvailability());
-        $this->assertSame('Ships on confirmed supplier availability', $tester->deliveryEstimate());
+        $this->assertFalse($tester->in_stock);
+        $this->assertSame('request_quote', $tester->availabilityKey());
+        $this->assertSame('available_on_order', $tester->specifications['Intended availability'] ?? null);
+        $this->assertSame('REQUEST A QUOTE', $tester->availabilityLabel());
+        $this->assertTrue($tester->isQuoteOnly());
+        $this->assertSame('Quoted lead time after confirmation', $tester->deliveryEstimate());
         $this->assertSame(
             HighMarginCatalogService::CATALOG_RANGE_SPEC_VALUE,
             $tester->specifications[HighMarginCatalogService::CATALOG_RANGE_SPEC_KEY] ?? null
@@ -59,10 +61,8 @@ class HighMarginCatalogTest extends TestCase
         $this->assertSame('Product', $schema['@type']);
         $this->assertSame('UF-TEST-HM-A', $schema['sku']);
         $this->assertSame('TEST-A', $schema['mpn']);
-        $this->assertSame('2749.00', $schema['offers']['price']);
-        $this->assertSame('ZAR', $schema['offers']['priceCurrency']);
-        $this->assertSame('https://schema.org/BackOrder', $schema['offers']['availability']);
-        $this->assertSame('https://schema.org/NewCondition', $schema['offers']['itemCondition']);
+        // Quote-only listings publish no price or offer in structured data.
+        $this->assertArrayNotHasKey('price', $schema['offers'] ?? []);
         $this->assertArrayNotHasKey('gtin13', $schema);
         $this->assertArrayNotHasKey('gtin8', $schema);
         $this->assertArrayNotHasKey('gtin12', $schema);

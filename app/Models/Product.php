@@ -6,6 +6,7 @@ use App\Services\CatalogDeduper;
 use App\Services\CatalogMediaHealthService;
 use App\Services\CatalogOosPolicy;
 use App\Services\InternalPricingCopySanitizer;
+use App\Support\CatalogStockGuard;
 use App\Support\WarrantyCopy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -674,7 +675,16 @@ class Product extends Model
 
     public function availabilityKey(): ?string
     {
-        $key = trim((string) (($this->specifications ?? [])['Availability key'] ?? ''));
+        $specs = is_array($this->specifications) ? $this->specifications : [];
+        $key = trim((string) ($specs[CatalogStockGuard::AVAILABILITY_SPEC] ?? ''));
+
+        // A listing the catalogue guard switched to request-a-quote goes back to normal
+        // once a supplier sync manages real stock on it.
+        if ($key === CatalogStockGuard::QUOTE_KEY
+            && CatalogStockGuard::isMarked($specs)
+            && CatalogStockGuard::hasLiveSupplierStock($this)) {
+            return null;
+        }
 
         return $key !== '' && array_key_exists($key, config('specialist.availability', []))
             ? $key
@@ -971,6 +981,10 @@ class Product extends Model
             $issues[] = 'no_image';
         }
 
+        if ($this->isQuoteOnly()) {
+            $issues[] = 'quote_only';
+        }
+
         if ($this->bobShopStockQuantity() <= 0) {
             $issues[] = 'no_stock';
         }
@@ -1004,6 +1018,10 @@ class Product extends Model
 
         if ($this->effective_price <= 0) {
             $issues[] = 'no_price';
+        }
+
+        if ($this->isQuoteOnly()) {
+            $issues[] = 'quote_only';
         }
 
         if (config('bobshop.bulkload.require_stock', false) && $this->bobShopStockQuantity() <= 0) {
@@ -1261,6 +1279,8 @@ class Product extends Model
             $specs['Sales focus'],
             $specs['Supply'],
             $specs['Availability key'],
+            $specs['Quote reason'],
+            $specs['Intended availability'],
             $specs['Listing photo'],
             $specs['Related SKUs'],
             $specs['ICASA note'],
