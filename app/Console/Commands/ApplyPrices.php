@@ -63,13 +63,14 @@ class ApplyPrices extends Command
 
         foreach (array_chunk($targets, 100, true) as $chunk) {
             $lockIds = [];
-            $q = DB::table('products')->whereIn('sku', array_keys($chunk));
+            $q = DB::table('products')->whereIn('sku', array_map('strval', array_keys($chunk)));
             if ($soft) {
                 $q->whereNull('deleted_at');
             }
-            $found = $q->get(['id', 'sku', 'price', 'sale_price'])->keyBy('sku');
+            $found = $q->get(['id', 'sku', 'price', 'sale_price'])->keyBy(fn ($row) => (string) $row->sku);
 
             foreach ($chunk as $sku => $new) {
+                $sku = (string) $sku;
                 $p = $found->get($sku);
                 if (! $p) {
                     $s['not_found']++;

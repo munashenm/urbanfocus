@@ -392,7 +392,7 @@ class SyncAstrumStock extends Command
     {
         $cols = array_merge(['id', 'sku', 'price', 'cost_price', 'stock_quantity', 'in_stock', 'barcode'], ManualPriceLock::selectColumns());
         $out = [];
-        foreach (array_chunk($skus, 500) as $part) {
+        foreach (array_chunk(array_map('strval', $skus), 500) as $part) {
             foreach (Product::whereIn('sku', $part)->get($cols) as $p) {
                 $out[strtoupper(trim((string) $p->sku))] = $p;
             }
