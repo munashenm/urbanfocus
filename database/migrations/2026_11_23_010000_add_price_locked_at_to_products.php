@@ -44,8 +44,11 @@ return new class extends Migration
             fclose($fh);
         }
 
+        // PHP casts numeric string keys (e.g. "910201") to ints. MySQL strict mode then
+        // errors with SQLSTATE 22007 if those ints are mixed with alphanumeric SKUs
+        // in whereIn('sku', ...). Always bind SKUs as strings.
         $now = now();
-        foreach (array_chunk(array_keys($skus), 200) as $chunk) {
+        foreach (array_chunk(array_map('strval', array_keys($skus)), 200) as $chunk) {
             DB::table('products')->whereIn('sku', $chunk)->whereNull('price_locked_at')
                 ->update(['price_locked_at' => $now]);
         }

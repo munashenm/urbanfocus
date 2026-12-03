@@ -91,7 +91,7 @@ class RepriceAstrumProducts extends Command
             }
         }
         fclose($fh);
-        $listed = array_keys($skus);
+        $listed = array_map('strval', array_keys($skus));
         if ($listed === []) {
             $this->error('CSV has no SKUs.');
 
@@ -223,7 +223,7 @@ class RepriceAstrumProducts extends Command
     protected function loadProducts(array $skus): array
     {
         $out = [];
-        foreach (array_chunk($skus, 500) as $part) {
+        foreach (array_chunk(array_map('strval', $skus), 500) as $part) {
             foreach (Product::whereIn('sku', $part)->get(array_merge(['id', 'sku', 'price', 'cost_price', 'is_active'], ManualPriceLock::selectColumns())) as $p) {
                 $out[strtoupper(trim((string) $p->sku))] = $p;
             }

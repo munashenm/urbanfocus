@@ -355,7 +355,7 @@ class SyncPinnacleStock extends Command
     protected function loadProducts(array $skus): array
     {
         $out = [];
-        foreach (array_chunk($skus, 500) as $part) {
+        foreach (array_chunk(array_map('strval', $skus), 500) as $part) {
             foreach (Product::whereIn('sku', $part)->get(['id', 'sku', 'price', 'stock_quantity', 'in_stock']) as $p) {
                 $out[strtoupper(trim((string) $p->sku))] = $p;
             }
