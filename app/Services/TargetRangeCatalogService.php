@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\CatalogStockGuard;
 use App\Support\ManualPriceLock;
 use App\Models\Product;
 use App\Models\ProductImage;
@@ -260,6 +261,11 @@ class TargetRangeCatalogService
             return false;
         }
 
+        // A supplier sync owns the price once it backs the product.
+        if (! CatalogStockGuard::mayCatalogueSetPrice($product)) {
+            return false;
+        }
+
         return abs((float) $product->price - $this->retailStreetPrice($item)) >= 0.01;
     }
 
@@ -315,11 +321,11 @@ class TargetRangeCatalogService
             'meta_title' => $this->copy->metaTitle($item),
             'meta_description' => $this->copy->metaDescription($item),
             'meta_keywords' => $this->copy->metaKeywords($item),
-            'specifications' => $this->copy->specifications($item),
+            'specifications' => CatalogStockGuard::specsForUpdate($product, $this->copy->specifications($item)),
             'warranty_months' => $this->copy->warrantyMonths($item),
         ];
 
-        if ($updatePrice) {
+        if ($updatePrice && CatalogStockGuard::mayCatalogueSetPrice($product)) {
             $payload['price'] = ManualPriceLock::guard($product, (float) $this->retailStreetPrice($item));
             $payload['cost_price'] = $this->impliedCostPrice($item);
         }
@@ -367,13 +373,11 @@ class TargetRangeCatalogService
             'price' => $retail,
             'sale_price' => null,
             'cost_price' => $this->impliedCostPrice($item),
-            'stock_quantity' => 0,
-            'manage_stock' => false,
-            'in_stock' => true,
+            // No supplier backs a catalogue row: never "In Stock", request-a-quote instead.
+            ...CatalogStockGuard::newListingState($this->copy->specifications($item)),
             'brand' => (string) ($item['brand'] ?? ''),
             'warranty_months' => $this->copy->warrantyMonths($item),
             'delivery_days' => $this->deliveryDays((string) ($item['category_path'] ?? '')),
-            'specifications' => $this->copy->specifications($item),
             'meta_title' => $this->copy->metaTitle($item),
             'meta_description' => $this->copy->metaDescription($item),
             'meta_keywords' => $this->copy->metaKeywords($item),

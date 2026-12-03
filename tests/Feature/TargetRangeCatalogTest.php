@@ -38,8 +38,13 @@ class TargetRangeCatalogTest extends TestCase
         $this->assertNotNull($router);
         $this->assertSame(12000.0, (float) $router->price);
         $this->assertFalse($router->manage_stock);
-        $this->assertTrue($router->in_stock);
+        // No supplier backs a catalogue row: request a quote, never In Stock.
+        $this->assertFalse($router->in_stock);
         $this->assertSame(0, $router->stock_quantity);
+        $this->assertTrue($router->isQuoteOnly());
+        $this->assertSame('REQUEST A QUOTE', $router->availabilityLabel());
+        $this->assertTrue((bool) $router->is_oos_listable);
+        $this->assertSame(12000.0, (float) $router->price);
         $this->assertSame('Teltonika', $router->brand);
         $this->assertTrue($router->images()->exists());
         $this->assertSame(
@@ -185,6 +190,9 @@ class TargetRangeCatalogTest extends TestCase
             'brand' => 'Teltonika',
             'price' => 10400,
             'cost_price' => 8900,
+            // A listing the catalogue created itself: no supplier-managed stock.
+            'manage_stock' => false,
+            'stock_quantity' => 0,
         ]);
 
         $result = app(TargetRangeCatalogService::class)->sync();

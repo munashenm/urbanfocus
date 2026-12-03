@@ -424,7 +424,7 @@ class CheckoutController extends Controller
     protected function unavailableCartItems(): array
     {
         return $this->cart->items()
-            ->filter(fn (array $item) => ! $item['product']->isAvailable())
+            ->filter(fn (array $item) => ! $item['product']->isAvailable() || $item['product']->isQuoteOnly())
             ->map(fn (array $item) => $item['product']->name)
             ->values()
             ->all();

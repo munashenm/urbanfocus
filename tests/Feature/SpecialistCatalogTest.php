@@ -40,7 +40,7 @@ class SpecialistCatalogTest extends TestCase
         $this->assertNotNull($key);
         $this->assertSame($catalog->retailStreetPrice(['street_price' => 580]), (float) $key->price);
         $this->assertFalse($key->manage_stock);
-        $this->assertTrue($key->in_stock);
+        $this->assertFalse($key->in_stock);
         $this->assertSame('Nitrokey', $key->brand);
         $this->assertSame('NK-PASSKEY', $key->model_number);
         $this->assertNotEmpty($key->google_product_category);
@@ -51,10 +51,13 @@ class SpecialistCatalogTest extends TestCase
             SpecialistCatalogService::CATALOG_RANGE_SPEC_VALUE,
             $key->specifications[SpecialistCatalogService::CATALOG_RANGE_SPEC_KEY] ?? null
         );
-        $this->assertSame('eu_stock', $key->availabilityKey());
-        $this->assertSame('EU STOCK – 5–10 BUSINESS DAYS', $key->availabilityLabel());
-        $this->assertFalse($key->isQuoteOnly());
-        $this->assertSame('in_stock', $key->googleFeedAvailability());
+        // Catalogue rows have no supplier behind them, so they start as request-a-quote
+        // and keep the catalogue's own label as a hidden note.
+        $this->assertSame('request_quote', $key->availabilityKey());
+        $this->assertSame('eu_stock', $key->specifications['Intended availability'] ?? null);
+        $this->assertSame('REQUEST A QUOTE', $key->availabilityLabel());
+        $this->assertTrue($key->isQuoteOnly());
+        $this->assertFalse($key->isGoogleMerchantEligible());
         $this->assertNotEmpty($key->listingFaqs());
         $this->assertNotNull($key->faqSchemaArray());
         $this->assertStringContainsString('South Africa', (string) $key->meta_title);
@@ -89,10 +92,10 @@ class SpecialistCatalogTest extends TestCase
         $this->assertSame('REQUEST A QUOTE', $quote->availabilityLabel());
 
         $phone = Product::where('sku', 'UF-FP-GEN6')->firstOrFail();
-        $this->assertSame('special_order_eu', $phone->availabilityKey());
-        $this->assertFalse($phone->isQuoteOnly());
-        $this->assertSame('SPECIAL ORDER – EUROPE', $phone->availabilityLabel());
-        $this->assertSame('backorder', $phone->googleFeedAvailability());
+        $this->assertSame('request_quote', $phone->availabilityKey());
+        $this->assertSame('special_order_eu', $phone->specifications['Intended availability'] ?? null);
+        $this->assertTrue($phone->isQuoteOnly());
+        $this->assertFalse($phone->in_stock);
     }
 
     public function test_skips_existing_sku_and_does_not_duplicate(): void

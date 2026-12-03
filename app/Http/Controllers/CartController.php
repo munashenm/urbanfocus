@@ -38,6 +38,12 @@ class CartController extends Controller
 
     public function add(Request $request, Product $product): RedirectResponse
     {
+        if ($product->isQuoteOnly()) {
+            return redirect()
+                ->route('b2b.quote', ['product' => $product->id])
+                ->with('error', 'This product is available by quote only. Send us a quote request and we will confirm price and lead time.');
+        }
+
         if (! $product->isAvailable()) {
             return back()->with('error', 'This product is currently unavailable.');
         }

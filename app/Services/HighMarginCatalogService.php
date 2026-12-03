@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\CatalogStockGuard;
 use App\Support\ManualPriceLock;
 use App\Models\Brand;
 use App\Models\Product;
@@ -115,7 +116,8 @@ class HighMarginCatalogService
                         $imaged++;
                     }
 
-                    $updatePrice = abs((float) $existing->price - $this->retailPrice($item)) >= 0.01;
+                    $updatePrice = CatalogStockGuard::mayCatalogueSetPrice($existing)
+                        && abs((float) $existing->price - $this->retailPrice($item)) >= 0.01;
                     $updateCopy = $this->shouldRefreshCopy($existing, $item);
 
                     if ($updatePrice || $updateCopy || $refreshImage) {
@@ -274,14 +276,12 @@ class HighMarginCatalogService
             'price' => $retail,
             'sale_price' => null,
             'cost_price' => $this->impliedCostPrice($item),
-            'stock_quantity' => 0,
-            'manage_stock' => false,
-            'in_stock' => true,
+            // No supplier backs a catalogue row: never "In Stock", request-a-quote instead.
+            ...CatalogStockGuard::newListingState($this->copy->specifications($item)),
             'brand' => (string) ($item['brand'] ?? 'Urban Focus'),
             'google_product_category' => $this->copy->googleProductCategory($item),
             'warranty_months' => $this->copy->warrantyMonths($item),
             'delivery_days' => (int) (config("specialist.availability.{$availability}.days") ?: 21),
-            'specifications' => $this->copy->specifications($item),
             'meta_title' => $this->copy->metaTitle($item),
             'meta_description' => $this->copy->metaDescription($item),
             'meta_keywords' => $this->copy->metaKeywords($item),
@@ -481,7 +481,8 @@ class HighMarginCatalogService
         return trim((string) $product->description) !== trim($this->copy->descriptionHtml($item))
             || trim((string) $product->short_description) !== trim($this->copy->shortDescription($item))
             || trim((string) $product->meta_description) !== trim($this->copy->metaDescription($item))
-            || abs((float) $product->price - $this->retailPrice($item)) >= 0.01;
+            || (CatalogStockGuard::mayCatalogueSetPrice($product)
+                && abs((float) $product->price - $this->retailPrice($item)) >= 0.01);
     }
 
     /**
@@ -490,7 +491,7 @@ class HighMarginCatalogService
     protected function applyListingContent(Product $product, array $item, bool $updatePrice = true): void
     {
         $availability = (string) ($item['availability'] ?? 'available_on_order');
-        $specs = $this->copy->specifications($item);
+        $specs = CatalogStockGuard::specsForUpdate($product, $this->copy->specifications($item));
         $existingSpecs = is_array($product->specifications) ? $product->specifications : [];
         if (! empty($existingSpecs[self::LISTING_PHOTO_SPEC_KEY])) {
             $specs[self::LISTING_PHOTO_SPEC_KEY] = $existingSpecs[self::LISTING_PHOTO_SPEC_KEY];
@@ -517,7 +518,7 @@ class HighMarginCatalogService
             $payload['category_id'] = $category->id;
         }
 
-        if ($updatePrice) {
+        if ($updatePrice && CatalogStockGuard::mayCatalogueSetPrice($product)) {
             $payload['price'] = ManualPriceLock::guard($product, (float) $this->retailPrice($item));
             $payload['cost_price'] = $this->impliedCostPrice($item);
         }
