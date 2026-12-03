@@ -3,7 +3,12 @@
 use App\Http\Controllers\Api\MarketingController;
 use App\Http\Controllers\Api\ProductController as ApiProductController;
 use App\Http\Controllers\Api\StoreSyncController;
+use App\Http\Controllers\Api\TelegramChatWebhookController;
 use Illuminate\Support\Facades\Route;
+
+Route::post('/chat/telegram', TelegramChatWebhookController::class)
+    ->middleware('throttle:120,1')
+    ->name('chat.telegram.webhook');
 
 Route::middleware('api.key')->prefix('store')->group(function () {
     Route::get('/health', [StoreSyncController::class, 'health']);

@@ -36,6 +36,14 @@ return [
         'token' => env('CHAT_AGENT_CHANNEL_TOKEN'),
     ],
 
+    'telegram' => [
+        'enabled' => env('CHAT_TELEGRAM_ENABLED', false),
+        'bot_token' => env('CHAT_TELEGRAM_BOT_TOKEN'),
+        'webhook_secret' => env('CHAT_TELEGRAM_WEBHOOK_SECRET'),
+        'user_id' => env('CHAT_TELEGRAM_USER_ID'),
+        'agent_email' => env('CHAT_TELEGRAM_AGENT_EMAIL'),
+    ],
+
     /*
     | Optional SMS when a visitor asks for a person. Disabled unless
     | CHAT_SMS_ENABLED=true and the chosen provider's credentials are set.

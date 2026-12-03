@@ -11,11 +11,15 @@ use Illuminate\Validation\ValidationException;
 
 class ChatLiveService
 {
-    public function __construct(protected ChatAgentChannel $channel) {}
+    public function __construct(
+        protected ChatAgentChannel $channel,
+        protected TelegramChatChannel $telegram,
+    ) {}
 
     public function notifyQueued(ChatConversation $conversation): void
     {
         $this->channel->notifyQueued($conversation);
+        $this->telegram->notifyQueued($conversation);
     }
 
     public function setPresence(User $user, string $status): ChatAgentPresence
@@ -138,6 +142,7 @@ class ChatLiveService
 
         $conversation->loadMissing('assignedAgent');
         $this->channel->notifyCustomerMessage($conversation, $message);
+        $this->telegram->notifyCustomerMessage($conversation, $message);
     }
 
     protected function guardOwner(ChatConversation $conversation, User $agent): void

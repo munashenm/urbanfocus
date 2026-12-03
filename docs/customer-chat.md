@@ -77,6 +77,18 @@ A visitor can ask for a quote in the chat. The bot collects items, quantities, c
 * * * * * /opt/cpanel/ea-php83/root/usr/bin/php /home/urbanzdc/urbanfocus/artisan schedule:run >> /dev/null 2>&1
 ```
 
+## Telegram staff replies
+
+Telegram is an optional staff channel. Customers continue using the Urban Focus widget. When a conversation is waiting for staff, Telegram receives an alert with the latest ordinary chat message or a prompt to open the staff inbox for structured details. Use Telegram’s **Reply** action on the alert. The first reply claims the chat and appears in the customer’s browser. Subsequent customer messages in that assigned conversation generate new alerts. The email alerts also continue.
+
+1. Create a dedicated bot with [BotFather](https://t.me/BotFather), then open its private chat and tap **Start** using the account that will answer website messages.
+2. Deploy the code and run the cPanel deployment migrations. Set `CHAT_TELEGRAM_BOT_TOKEN` in the server environment and rebuild the Laravel config cache. Run `php artisan chat:telegram --discover` before registering the webhook. If several user IDs appear, confirm the intended ID before continuing.
+3. Set `CHAT_TELEGRAM_USER_ID` to that personal Telegram ID and `CHAT_TELEGRAM_AGENT_EMAIL` to the email of an active Urban Focus account with the `chat.agent` permission. Generate a distinct webhook secret with `openssl rand -hex 32` and store it in `CHAT_TELEGRAM_WEBHOOK_SECRET`. Keep both the webhook secret and bot token out of messages, screenshots, and Git.
+4. Set `CHAT_TELEGRAM_ENABLED=true`, run `php artisan config:cache`, then run `php artisan chat:telegram` to register the HTTPS webhook. Use the site’s canonical HTTPS `APP_URL`.
+5. Run a controlled test. Ask for a person from the storefront, check that the phone receives the alert while locked, reply to that alert in Telegram, and confirm the same browser session receives the reply exactly once. Send a follow-up from the browser and confirm it produces a new alert. Confirm a second browser session never sees the first reply.
+
+Telegram receives ordinary visitor-message previews and handles them outside the Urban Focus site. Structured contact and order fields stay in Laravel. Disable the channel with `CHAT_TELEGRAM_ENABLED=false` and rebuild the config cache. The storefront chat and email can still operate.
+
 ## Rollback
 
 Set `CHAT_ENABLED=false`, then `config:cache`. The tables can stay. Dropping them is only needed if the code that references them is removed.
