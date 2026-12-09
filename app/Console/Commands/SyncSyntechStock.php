@@ -3,7 +3,9 @@
 namespace App\Console\Commands;
 
 use App\Support\ManualPriceLock;
+use App\Support\FeedFreshness;
 use App\Support\MultiSupplier;
+use App\Support\StockSyncParity;
 use App\Models\Product;
 use App\Services\BlackFridaySpecialService;
 use Illuminate\Console\Command;
@@ -25,7 +27,8 @@ class SyncSyntechStock extends Command
         {--dry-run : Report changes without writing}
         {--force-prices : Apply price changes larger than the safety limit}
         {--refresh : Ignore the cached feed age (still at most one download per run)}
-        {--missing-oos : Mark tagged products that are missing from the feed as out of stock}';
+        {--missing-oos : Mark tagged products that are missing from the feed as out of stock (default: SYNTECH_MISSING_OOS, on)}
+        {--keep-missing : Leave tagged products that are missing from the feed untouched for this run}';
 
     protected $description = 'Sync Syntech stock, cost and tier price for Syntech-tagged products';
 
@@ -55,6 +58,11 @@ class SyncSyntechStock extends Command
             return $this->stop('Feed unavailable: '.$e->getMessage());
         }
 
+        $fresh = FeedFreshness::inspect($feedPath);
+        if ($why = FeedFreshness::stopReason($fresh, (int) ($cfg['max_feed_age_hours'] ?? 0))) {
+            return $this->stop($why);
+        }
+
         $tagged = $this->taggedSkus($cfg);
         // Multi-supplier products are handled by suppliers:resolve when MULTI_SUPPLIER_ENABLED (no-op otherwise).
         $tagged = MultiSupplier::withoutOwned($tagged);
@@ -67,7 +75,32 @@ class SyncSyntechStock extends Command
             return $this->stop('Feed matched only '.count($feed).' of '.count($tagged).' tagged SKUs; aborting as a safety stop.');
         }
 
-        $s = ['tagged' => count($tagged), 'in_feed' => count($feed), 'checked' => 0, 'updated' => 0,
+        // Missing-from-feed = out of stock (default on, like Esquire/Pinnacle/Astrum), with a mass-OOS cap.
+        $missingOos = ! $this->option('keep-missing') && ($this->option('missing-oos') || ! empty($cfg['missing_oos']));
+        $missingNote = $missingOos ? 'on' : 'off';
+        if ($missingOos) {
+            $wouldGo = 0;
+            $inStockTagged = 0;
+            foreach (array_chunk(array_values($tagged), 500) as $ids) {
+                foreach (Product::whereIn('id', $ids)->get(['id', 'sku', 'supplier_sku', 'in_stock']) as $p) {
+                    if (! $p->in_stock) {
+                        continue;
+                    }
+                    $inStockTagged++;
+                    if (! isset($feed[$this->norm($p->supplier_sku ?: $p->sku)]) && ! isset($feed[$this->norm($p->sku)])) {
+                        $wouldGo++;
+                    }
+                }
+            }
+            $cap = (float) ($cfg['max_missing_oos_fraction'] ?? 0.30);
+            if ($inStockTagged > 20 && $wouldGo / $inStockTagged > $cap) {
+                $missingOos = false;
+                $missingNote = sprintf('SKIPPED: %d of %d in-stock tagged products missing from feed (> %.0f%%)', $wouldGo, $inStockTagged, 100 * $cap);
+                Log::warning('Syntech sync: missing-OOS '.$missingNote);
+            }
+        }
+
+        $s = ['tagged' => count($tagged), 'in_feed' => count($feed), 'feed_age' => FeedFreshness::note($fresh), 'missing_oos_mode' => $missingNote, 'checked' => 0, 'updated' => 0,
             'stock_changed' => 0, 'price_changed' => 0, 'now_oos' => 0, 'back_in_stock' => 0,
             'price_held' => 0, 'missing' => 0, 'missing_oos' => 0, 'no_cost' => 0];
         $held = [];
@@ -84,7 +117,7 @@ class SyncSyntechStock extends Command
                 if (! $f) {
                     $s['missing']++;
                     $missing[] = $p->sku;
-                    if ($this->option('missing-oos') && ($p->in_stock || $p->stock_quantity > 0)) {
+                    if ($missingOos && ($p->in_stock || $p->stock_quantity > 0)) {
                         $upd = ['stock_quantity' => 0, 'in_stock' => false];
                         $s['missing_oos']++;
                     }
@@ -138,8 +171,8 @@ class SyncSyntechStock extends Command
                     }
                     $s['updated']++;
                     if (! $dry) {
-                        // Query-builder update: no model events, no image/SEO side effects.
-                        Product::whereKey($p->id)->update($upd);
+                        // Query-builder update (no model events, no image/SEO side effects) + stock bookkeeping.
+                        StockSyncParity::write((int) $p->id, $upd, (bool) $p->in_stock);
                     }
                 }
             }

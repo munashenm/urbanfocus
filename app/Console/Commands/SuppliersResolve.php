@@ -7,6 +7,7 @@ use App\Services\BlackFridaySpecialService;
 use App\Services\Suppliers\MultiSupplierResolver;
 use App\Support\ManualPriceLock;
 use App\Support\MultiSupplier;
+use App\Support\StockSyncParity;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -139,7 +140,7 @@ class SuppliersResolve extends Command
             if (Schema::hasColumn('products', 'last_synced_at')) {
                 $upd['last_synced_at'] = now();
             }
-            Product::whereKey($p->id)->update($upd); // no model events / side effects
+            StockSyncParity::write((int) $p->id, $upd, (bool) $p->in_stock); // no model events + stock bookkeeping
             $n++;
         }
         fclose($bf);

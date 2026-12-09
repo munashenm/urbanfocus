@@ -81,6 +81,19 @@ return [
         'backup_dir' => storage_path('app/sale-backups'),
     ],
 
+    // stock:reconcile safety caps (the command is a dry run unless --live).
+    'reconcile' => [
+        'max_oos_fraction' => (float) env('STOCK_RECONCILE_MAX_OOS_FRACTION', 0.30),
+        'max_oos_rows' => (int) env('STOCK_RECONCILE_MAX_OOS_ROWS', 500),
+    ],
+
+    // Optional: run the supplier syncs from Laravel's scheduler (needs the cPanel
+    // `artisan schedule:run` cron). OFF by default so nothing runs twice alongside the
+    // existing per-sync cPanel crons. Remove those crons before switching this on.
+    'schedule' => [
+        'enabled' => (bool) env('SUPPLIER_SYNC_SCHEDULE', false),
+    ],
+
     'multi' => [
         // Master switch. When false nothing changes on the site: syncs behave exactly as
         // before and suppliers:resolve only writes a dry-run report.

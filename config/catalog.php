@@ -6,6 +6,10 @@ return [
     // When hide_out_of_stock is true, still list published OOS products that
     // meet the quality bar (name, 200+ char description, picture, cost).
     'list_eligible_out_of_stock' => filter_var(env('CATALOG_LIST_ELIGIBLE_OOS', true), FILTER_VALIDATE_BOOL),
+    // When true, every published out-of-stock product stays visible in site search and on shop,
+    // category and brand pages (in-stock items first), whatever the quality bar, and keeps the
+    // "Request a quote / Ask for ETA" option on its page. Off by default.
+    'oos_always_visible' => filter_var(env('CATALOG_OOS_ALWAYS_VISIBLE', false), FILTER_VALIDATE_BOOL),
     'stale_oos_days' => (int) env('CATALOG_STALE_OOS_DAYS', 90),
     // 1 (default), 2 or 3 — see CatalogOosPolicy::WORDING. Never name suppliers.
     'oos_wording_option' => (int) env('CATALOG_OOS_WORDING_OPTION', 1),

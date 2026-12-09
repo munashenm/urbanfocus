@@ -3,6 +3,8 @@
 namespace App\Console\Commands;
 
 use App\Models\Product;
+use App\Services\AstrumApi;
+use App\Support\StockSyncParity;
 use App\Support\MultiSupplier;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Http;
@@ -13,7 +15,11 @@ use Illuminate\Support\Facades\Schema;
  * STOCK-ONLY sync of EXISTING products listed in storage/app/pinnacle/skus.txt from the Pinnacle XML feed.
  * Updates stock_quantity / in_stock (and manage_stock) only. Never touches price, cost, name, description,
  * brand, images, categories or published status, and never creates products.
- * Products are selected purely by the SKU list (supplier_name is NOT used).
+ * Products are selected by the SKU list and, when PINNACLE_SELECT_BY_TAG=true, also by supplier tag
+ * (supplier_name = Pinnacle, or import_source = pinnacle with no other supplier tag), using supplier_sku
+ * (or our SKU) as the StockCode. SKUs another supplier's sync lists in its skus.txt are never taken.
+ * Still stock-only: a review-only below_cost_report.csv flags prices under the no-loss floor at Pinnacle
+ * cost (never changes prices).
  * OOS guard: a product is never flipped to out of stock while the cached Syntech/Esquire feeds on this server
  * (written by syntech:sync / esquire:sync) show stock for the same part number or EAN. The guard can only
  * prevent an out-of-stock flip; it never sets anything in stock.
@@ -68,6 +74,10 @@ class SyncPinnacleStock extends Command
 
         // 2. SKU list -> products on our site
         $listed = $this->readSkuList($cfg['sku_file']);
+        $tagAdded = 0;
+        if (! empty($cfg['select_by_tag'])) {
+            [$listed, $tagAdded] = $this->withTaggedProducts($listed, $cfg);
+        }
         // Multi-supplier products are handled by suppliers:resolve when MULTI_SUPPLIER_ENABLED (no-op otherwise).
         $listed = MultiSupplier::withoutOwnedSkus($listed);
         if ($listed === []) {
@@ -80,6 +90,7 @@ class SyncPinnacleStock extends Command
         $plan = $this->plan($listed, $products, $feed, (bool) $cfg['missing_oos'], $guard);
         $s = $plan['stats'];
         $s['oos_guard'] = $guardNote;
+        $s['selected_by_tag'] = $tagAdded;
         $s['feed_items'] = $feed['total'];
         $s['feed_age_h'] = round($ageH, 1);
 
@@ -99,7 +110,7 @@ class SyncPinnacleStock extends Command
                 $upd['last_synced_at'] = now();
             }
             if (! $dry) {
-                $this->writeUpdate((int) $id, $upd);
+                $this->writeUpdate((int) $id, $upd, (bool) ($plan['was_in'][$id] ?? false));
             }
             if (++$n % max(1, $cfg['chunk_size']) === 0) {
                 usleep(max(0, $cfg['chunk_pause_ms']) * 1000);
@@ -108,6 +119,7 @@ class SyncPinnacleStock extends Command
 
         if ($cfg['price_report']) {
             $this->writePriceReport($dir.'/price_gap_report.csv', $plan['price_rows']);
+            $s['below_no_loss'] = $this->writeBelowCostReport($dir.'/below_cost_report.csv', $plan['price_rows']);
         }
 
         $s['seconds'] = round(microtime(true) - $started, 1);
@@ -131,6 +143,7 @@ class SyncPinnacleStock extends Command
         $updates = [];
         $lists = ['now_oos' => [], 'back_in_stock' => [], 'qty_changed' => [], 'missing' => [], 'not_on_site' => [], 'kept_other_supplier' => []];
         $priceRows = [];
+        $wasIn = [];
 
         foreach ($listed as $sku => $code) {
             $p = $products[strtoupper(trim($sku))] ?? null;
@@ -142,6 +155,7 @@ class SyncPinnacleStock extends Command
             $s['on_site']++;
             $oldQty = (int) $p->stock_quantity;
             $oldIn = (bool) $p->in_stock;
+            $wasIn[$p->id] = $oldIn;
             $f = $this->findInFeed($feed, $code ?: $sku);
             $wouldGoOos = $oldIn && (! $f || $f['stock'] <= 0) && ($f || $missingOos);
             if ($wouldGoOos && $guard !== [] && ($held = $this->guardHit($guard, [$sku, $code ?: $sku], $f['ean'] ?? ''))) {
@@ -189,7 +203,7 @@ class SyncPinnacleStock extends Command
         }
         $s['updated'] = count($updates);
 
-        return ['stats' => $s, 'updates' => $updates, 'lists' => $lists, 'price_rows' => $priceRows];
+        return ['stats' => $s, 'updates' => $updates, 'lists' => $lists, 'price_rows' => $priceRows, 'was_in' => $wasIn];
     }
 
     /** Exact StockCode first; punctuation-insensitive only when that key is unique in the feed. */
@@ -364,9 +378,90 @@ class SyncPinnacleStock extends Command
         return $out;
     }
 
-    protected function writeUpdate(int $id, array $upd): void
+    protected function writeUpdate(int $id, array $upd, bool $wasInStock = false): void
     {
-        Product::whereKey($id)->update($upd); // query builder: no model events / side effects
+        // Query builder (no model events), plus the observer's stock bookkeeping.
+        StockSyncParity::write($id, $upd, $wasInStock);
+    }
+
+    /**
+     * Add products tagged for Pinnacle that skus.txt does not list yet: supplier_name = Pinnacle, or
+     * import_source = pinnacle with no other supplier tag. SKUs listed in another sync's skus.txt are skipped.
+     *
+     * @param  array<string,string|null>  $listed
+     * @return array{0: array<string,string|null>, 1: int}
+     */
+    public function withTaggedProducts(array $listed, array $cfg): array
+    {
+        if (! $this->hasColumn('supplier_name')) {
+            return [$listed, 0];
+        }
+        $have = [];
+        foreach (array_keys($listed) as $k) {
+            $have[strtoupper(trim((string) $k))] = true;
+        }
+        $others = [];
+        foreach ((array) ($cfg['other_sku_files'] ?? []) as $file) {
+            foreach (array_keys($this->readSkuList((string) $file)) as $k) {
+                $others[strtoupper(trim((string) $k))] = true;
+            }
+        }
+        $name = strtolower((string) ($cfg['supplier_name'] ?? 'Pinnacle'));
+        $hasImport = $this->hasColumn('import_source');
+        $hasSupplierSku = $this->hasColumn('supplier_sku');
+        $q = Product::query()->select(array_values(array_filter(['id', 'sku', $hasSupplierSku ? 'supplier_sku' : null])))
+            ->where(function ($w) use ($name, $hasImport) {
+                $w->whereRaw('LOWER(TRIM(supplier_name)) = ?', [$name]);
+                if ($hasImport) {
+                    $w->orWhere(function ($i) use ($name) {
+                        $i->whereRaw('LOWER(TRIM(import_source)) = ?', ['pinnacle'])
+                            ->where(fn ($n) => $n->whereNull('supplier_name')->orWhere('supplier_name', '')->orWhereRaw('LOWER(TRIM(supplier_name)) = ?', [$name]));
+                    });
+                }
+            });
+        $added = 0;
+        foreach ($q->cursor() as $p) {
+            $key = strtoupper(trim((string) $p->sku));
+            if ($key === '' || isset($have[$key]) || isset($others[$key])) {
+                continue;
+            }
+            $code = $hasSupplierSku ? trim((string) ($p->supplier_sku ?? '')) : '';
+            $listed[(string) $p->sku] = $code !== '' ? $code : null;
+            $have[$key] = true;
+            $added++;
+        }
+
+        return [$listed, $added];
+    }
+
+    /**
+     * Review-only CSV (CONFIDENTIAL): listed products whose selling price is below the no-loss floor at
+     * Pinnacle cost. Never changes prices. Returns the number flagged.
+     */
+    protected function writeBelowCostReport(string $path, array $rows): int
+    {
+        $fh = @fopen($path, 'w');
+        if (! $fh) {
+            return 0;
+        }
+        fputcsv($fh, ['sku', 'pinnacle_stockcode', 'pinnacle_cost_excl', 'our_price_incl', 'no_loss_floor_incl', 'tier_target_incl', 'short_by', 'pinnacle_qty']);
+        $n = 0;
+        foreach ($rows as $r) {
+            [$sku, $code, $cost, $price, , , $qty] = $r;
+            if ((float) $cost <= 0) {
+                continue;
+            }
+            $floor = AstrumApi::noLossPrice((float) $cost);
+            if ((float) $price >= $floor) {
+                continue;
+            }
+            $t = AstrumApi::tieredPrice((float) $cost);
+            fputcsv($fh, [$sku, $code, $cost, $price, $floor, $t['price'], round($floor - (float) $price, 2), $qty]);
+            $n++;
+        }
+        fclose($fh);
+
+        return $n;
     }
 
     protected function hasColumn(string $col): bool
