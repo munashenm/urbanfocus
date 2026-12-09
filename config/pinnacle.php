@@ -26,6 +26,15 @@ return [
     'chunk_pause_ms' => (int) env('PINNACLE_CHUNK_PAUSE_MS', 500),
     // One line per product: OUR_SKU [TAB PINNACLE_STOCKCODE]. Lines starting with # are ignored.
     'sku_file' => storage_path('app/pinnacle/skus.txt'),
+    // Also sync products tagged for Pinnacle (supplier_name = Pinnacle, or import_source = pinnacle with no
+    // other supplier tag) that skus.txt does not list. Off until Munashe switches it on. Stock only.
+    'select_by_tag' => (bool) env('PINNACLE_SELECT_BY_TAG', false),
+    // SKUs another sync owns (never taken by tag selection).
+    'other_sku_files' => [
+        storage_path('app/syntech/skus.txt'),
+        storage_path('app/esquire/skus.txt'),
+        storage_path('app/astrum/skus.txt'),
+    ],
     'storage_dir' => storage_path('app/pinnacle'),
     'log_file' => storage_path('logs/pinnacle_sync.log'),
 ];

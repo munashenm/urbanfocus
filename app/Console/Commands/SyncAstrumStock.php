@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Support\ManualPriceLock;
 use App\Support\MultiSupplier;
+use App\Support\StockSyncParity;
 use App\Models\Product;
 use App\Services\AstrumApi;
 use Illuminate\Console\Command;
@@ -133,7 +134,7 @@ class SyncAstrumStock extends Command
                 unset($upd['supplier_cost_price']);
             }
             if (! $dry) {
-                $this->writeUpdate((int) $id, $upd);
+                $this->writeUpdate((int) $id, $upd, (bool) ($plan['was_in'][$id] ?? false));
             }
             if (++$n % 50 === 0 && $pause) {
                 usleep($pause * 1000);
@@ -165,6 +166,7 @@ class SyncAstrumStock extends Command
             'price_raised' => 0, 'price_lowered' => 0, 'price_set' => 0, 'cost_updated' => 0, 'price_held_floor' => 0,
         ];
         $updates = [];
+        $wasIn = [];
         $lists = [
             'now_oos' => [], 'back_in_stock' => [], 'qty_changed' => [], 'missing' => [],
             'not_on_site' => [], 'kept_other_supplier' => [], 'price_raised' => [], 'price_lowered' => [],
@@ -180,6 +182,7 @@ class SyncAstrumStock extends Command
             $s['on_site']++;
             $oldQty = (int) $p->stock_quantity;
             $oldIn = (bool) $p->in_stock;
+            $wasIn[$p->id] = $oldIn;
             $astrumSku = strtoupper(trim((string) ($code ?: $sku)));
             $f = $stockBySku[$astrumSku] ?? null;
             $ean = $this->barcodeOf($p);
@@ -238,7 +241,7 @@ class SyncAstrumStock extends Command
         }
         $s['updated'] = count($updates);
 
-        return ['stats' => $s, 'updates' => $updates, 'lists' => $lists];
+        return ['stats' => $s, 'updates' => $updates, 'lists' => $lists, 'was_in' => $wasIn];
     }
 
     private function priceUpdate(object $p, ?float $cost, bool $stockOnly, float $maxChange, array &$s, array &$lists, string $sku): array
@@ -401,9 +404,10 @@ class SyncAstrumStock extends Command
         return $out;
     }
 
-    protected function writeUpdate(int $id, array $upd): void
+    protected function writeUpdate(int $id, array $upd, bool $wasInStock = false): void
     {
-        Product::whereKey($id)->update($upd);
+        // Query builder (no model events), plus the observer's stock bookkeeping.
+        StockSyncParity::write($id, $upd, $wasInStock);
     }
 
     protected function hasColumn(string $col): bool

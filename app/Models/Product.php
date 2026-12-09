@@ -522,6 +522,10 @@ class Product extends Model
 
     public function scopeAvailableOrListableOos($query)
     {
+        if (config('catalog.oos_always_visible', false)) {
+            return $query; // every published out-of-stock product stays listed (ETA enquiry on its page)
+        }
+
         return $query->where(function ($q) {
             $q->where(function ($inner) {
                 $inner->where('manage_stock', true)->where('stock_quantity', '>', 0);

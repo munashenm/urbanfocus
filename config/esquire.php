@@ -26,6 +26,8 @@ return [
     'sanity_ratio_max' => 1.35,
     // Feed lists only in-stock items, so "missing from feed" usually means out of stock.
     'missing_oos' => (bool) env('ESQUIRE_MISSING_OOS', true),
+    // Stop (nothing written) when the feed's <ExportCreated> is older than this. 0 = report the age only.
+    'max_feed_age_hours' => (int) env('ESQUIRE_MAX_FEED_AGE_HOURS', 0),
     'sku_file' => storage_path('app/esquire/skus.txt'),
     'storage_dir' => storage_path('app/esquire'),
 ];

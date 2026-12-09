@@ -19,6 +19,12 @@ return [
     'chunk_pause_ms' => (int) env('SYNTECH_CHUNK_PAUSE_MS', 500),
     // Price moves bigger than this (fraction) are logged and NOT applied unless --force-prices.
     'max_price_change' => (float) env('SYNTECH_MAX_PRICE_CHANGE', 0.40),
+    // Tagged products missing from the feed -> out of stock (still listed, ETA enquiry). On by default.
+    'missing_oos' => (bool) env('SYNTECH_MISSING_OOS', true),
+    // Skip the missing-OOS step for a run when more than this share of in-stock tagged products is missing.
+    'max_missing_oos_fraction' => (float) env('SYNTECH_MAX_MISSING_OOS_FRACTION', 0.30),
+    // Stop (nothing written) when the feed's own timestamp is older than this. 0 = report the age only.
+    'max_feed_age_hours' => (int) env('SYNTECH_MAX_FEED_AGE_HOURS', 0),
     // Optional extra SKU list (one per line), for products imported before supplier_name was set.
     'sku_file' => storage_path('app/syntech/skus.txt'),
     'storage_dir' => storage_path('app/syntech'),

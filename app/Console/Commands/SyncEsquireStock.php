@@ -3,7 +3,9 @@
 namespace App\Console\Commands;
 
 use App\Support\ManualPriceLock;
+use App\Support\FeedFreshness;
 use App\Support\MultiSupplier;
+use App\Support\StockSyncParity;
 use App\Models\Product;
 use App\Services\BlackFridaySpecialService;
 use Illuminate\Console\Command;
@@ -57,6 +59,10 @@ class SyncEsquireStock extends Command
         } catch (\Throwable $e) {
             return $this->stop('Feed unavailable: '.$e->getMessage());
         }
+        $fresh = FeedFreshness::inspect($feedPath);
+        if ($why = FeedFreshness::stopReason($fresh, (int) ($cfg['max_feed_age_hours'] ?? 0))) {
+            return $this->stop($why);
+        }
         if ($total < $cfg['min_feed_items']) {
             return $this->stop("Feed has only $total products (minimum {$cfg['min_feed_items']}); safety stop.");
         }
@@ -100,7 +106,7 @@ class SyncEsquireStock extends Command
             }
         }
 
-        $s = ['feed_items' => $total, 'linked' => count($linked), 'in_feed' => $inFeed, 'checked' => 0, 'updated' => 0,
+        $s = ['feed_age' => FeedFreshness::note($fresh), 'feed_items' => $total, 'linked' => count($linked), 'in_feed' => $inFeed, 'checked' => 0, 'updated' => 0,
             'stock_changed' => 0, 'now_oos' => 0, 'back_in_stock' => 0, 'price_up' => 0, 'price_down' => 0,
             'price_held' => 0, 'missing' => 0, 'missing_oos' => 0];
         $held = [];
@@ -174,7 +180,7 @@ class SyncEsquireStock extends Command
                     }
                     $s['updated']++;
                     if (! $dry) {
-                        Product::whereKey($p->id)->update($upd); // no model events / side effects
+                        StockSyncParity::write((int) $p->id, $upd, (bool) $p->in_stock); // no model events + stock bookkeeping
                     }
                 }
             }

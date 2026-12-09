@@ -32,3 +32,14 @@ if (config('suppliers.multi.enabled')) {
     Schedule::command('suppliers:offers-refresh --astrum-api')->hourlyAt(50)->withoutOverlapping();
     Schedule::command('suppliers:resolve --apply')->hourlyAt(55)->withoutOverlapping();
 }
+
+// Supplier syncs from the scheduler. OFF unless SUPPLIER_SYNC_SCHEDULE=true, so nothing runs twice
+// with the existing cPanel crons (remove those first). Same times as the cPanel crons (server time).
+if (config('suppliers.schedule.enabled')) {
+    Schedule::command('astrum:sync')->cron('10 */6 * * *')->withoutOverlapping();
+    Schedule::command('syntech:sync')->cron('25 */6 * * *')->withoutOverlapping();
+    Schedule::command('pinnacle:sync')->cron('35 */6 * * *')->withoutOverlapping();
+    Schedule::command('esquire:sync')->cron('45 */6 * * *')->withoutOverlapping();
+    // Report only (dry run): storage/app/reports/stock-reconcile-<stamp>.csv
+    Schedule::command('stock:reconcile')->dailyAt('06:40')->withoutOverlapping();
+}

@@ -40,7 +40,11 @@ class BrandController extends Controller
         $query = Product::with(['category', 'images'])
             ->where('is_active', true)
             ->withoutDuplicateListings()
-            ->availableInStock()
+            ->when(
+                config('catalog.oos_always_visible', false),
+                fn ($q) => $q->orderByRaw('CASE WHEN (manage_stock = 1 AND stock_quantity > 0) OR (manage_stock = 0 AND in_stock = 1) THEN 0 ELSE 1 END'),
+                fn ($q) => $q->availableInStock()
+            )
             ->where('brand', $brand->name);
 
         $this->browse->applySort($query, $sort);
