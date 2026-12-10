@@ -27,7 +27,7 @@
             @elseif($tab === 'vat')
                 <div class="row g-3">
                     <div class="col-md-4"><label class="form-label">VAT rate (%)</label><input type="number" step="0.01" name="vat_rate" class="form-control" value="{{ old('vat_rate', $settings['vat_rate']) }}"></div>
-                    <div class="col-md-4"><label class="form-label">VAT number</label><input type="text" name="business_vat_number" class="form-control" value="{{ old('business_vat_number', $settings['business_vat_number']) }}"><small class="text-muted">Shown on paid invoices only.</small></div>
+                    <div class="col-md-4"><label class="form-label">VAT number</label><input type="text" name="business_vat_number" class="form-control" value="{{ old('business_vat_number', $settings['business_vat_number']) }}"><small class="text-muted">Shown in the footer, at checkout, and on invoices and quotes when set. Leave blank to hide.</small></div>
                     <div class="col-md-4"><label class="form-label">Company registration</label><input type="text" name="business_company_reg" class="form-control" value="{{ old('business_company_reg', $settings['business_company_reg']) }}"></div>
                     <div class="col-12 form-check">
                         <input type="hidden" name="prices_include_vat" value="0">

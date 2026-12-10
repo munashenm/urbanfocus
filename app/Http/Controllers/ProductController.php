@@ -8,6 +8,7 @@ use App\Models\Product;
 use App\Services\CatalogDeduper;
 use App\Services\SeoService;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class ProductController extends Controller
@@ -21,7 +22,10 @@ class ProductController extends Controller
             return redirect()->route('products.show', $canonical, 301);
         }
 
-        $product->increment('views');
+        $productId = $product->id;
+        app()->terminating(function () use ($productId) {
+            DB::table('products')->where('id', $productId)->increment('views');
+        });
         $product->load(['category', 'images']);
 
         $recentIds = collect(session('recently_viewed', []))

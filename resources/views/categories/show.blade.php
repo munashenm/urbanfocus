@@ -65,7 +65,7 @@
             @if($products->count())
                 <div class="row g-4">
                     @foreach($products as $product)
-                        <div class="col-6 col-md-4">@include('partials.product-card', ['product' => $product])</div>
+                        <div class="col-6 col-md-4">@include('partials.product-card', ['product' => $product, 'eagerImage' => $loop->first])</div>
                     @endforeach
                 </div>
                 <div class="mt-4">{{ $products->links() }}</div>

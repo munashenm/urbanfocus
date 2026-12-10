@@ -194,9 +194,10 @@
                         <span>Total</span><strong id="checkout-total">—</strong>
                     </div>
                     <button type="submit" class="btn btn-primary btn-lg w-100 mt-3" data-label="Continue to secure payment">Continue to secure payment</button>
+                    @include('partials.business-registration', ['class' => 'small text-muted mt-3 mb-0'])
                     <p class="small text-muted text-center mt-3 mb-0">
                         You’ll confirm payment on the next screen.
-                        Stuck? Call <a href="tel:0875501813">087 550 1813</a>.
+                        Stuck? Call <a href="tel:{{ config('business.phone_tel') }}">{{ config('business.phone') }}</a>.
                     </p>
                 </div>
             </div>

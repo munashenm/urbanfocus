@@ -67,7 +67,8 @@
                     <li><a href="mailto:{{ config('business.email') }}">{{ config('business.email') }}</a></li>
                     @include('partials.business-address', ['showLabel' => false, 'class' => 'mt-2'])
                 </ul>
-                <p class="footer-text small mb-0">{{ config('business.hours') }}</p>
+                <p class="footer-text small mb-2">{{ config('business.hours') }}</p>
+                @include('partials.business-registration', ['class' => 'footer-text small mb-0'])
             </div>
         </div>
     </div>

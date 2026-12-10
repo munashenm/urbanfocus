@@ -109,6 +109,11 @@ class PublicAssetSync
             self::copyDirectory($sourceRoot.'/css', $publicPath.'/css');
         }
 
+        $fontCanary = '/fonts/inter-latin.woff2';
+        if (is_file($sourceRoot.$fontCanary) && (! is_file($publicPath.$fontCanary) || filemtime($sourceRoot.$fontCanary) > filemtime($publicPath.$fontCanary))) {
+            self::copyDirectory($sourceRoot.'/fonts', $publicPath.'/fonts');
+        }
+
         $brandCanary = '/images/brands/ubiquiti.svg';
         if (is_file($sourceRoot.$brandCanary) && ! is_file($publicPath.$brandCanary)) {
             self::copyDirectory($sourceRoot.'/images/brands', $publicPath.'/images/brands');
@@ -117,7 +122,7 @@ class PublicAssetSync
 
     public static function syncAll(string $sourceRoot, string $publicPath): void
     {
-        foreach (['css', 'js', 'images'] as $dir) {
+        foreach (['css', 'js', 'fonts', 'images'] as $dir) {
             self::copyDirectory($sourceRoot.'/'.$dir, $publicPath.'/'.$dir);
         }
 

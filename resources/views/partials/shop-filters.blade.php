@@ -9,7 +9,7 @@
         <div class="collapse d-lg-block" id="shopFilters">
             <h6 class="fw-bold mb-3 d-none d-lg-block">Filters</h6>
             <form method="GET" action="{{ $filterAction ?? route('shop.index') }}">
-                @foreach(request()->except(['category', 'brand', 'in_stock', 'include_out_of_stock', 'deals', 'price_min', 'price_max', 'sort', 'page']) as $key => $val)
+                @foreach(request()->except(['category', 'brand', 'in_stock', 'include_out_of_stock', 'deals', 'price_min', 'price_max', 'sort', 'page', 'cpu', 'ram', 'storage', 'screen']) as $key => $val)
                     @if(is_string($val))<input type="hidden" name="{{ $key }}" value="{{ $val }}">@endif
                 @endforeach
                 @if(!empty($showCategoryFilter) && $categories->count())
@@ -37,6 +37,19 @@
                     </select>
                 </div>
                 @endif
+                @foreach(($specFilters ?? []) as $param => $filter)
+                    @if(!empty($filter['options']))
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold" for="filter-{{ $param }}">{{ $filter['label'] }}</label>
+                        <select id="filter-{{ $param }}" name="{{ $param }}" class="form-select form-select-sm">
+                            <option value="">Any</option>
+                            @foreach($filter['options'] as $option)
+                                <option value="{{ $option }}" @selected(request($param) === $option)>{{ $option }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    @endif
+                @endforeach
                 <div class="mb-3">
                     <label class="form-label small fw-semibold">Price (ZAR)</label>
                     <div class="row g-2">

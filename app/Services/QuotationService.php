@@ -4,8 +4,8 @@ namespace App\Services;
 
 use App\Models\Product;
 use App\Models\Quotation;
-use App\Models\QuotationItem;
 use App\Models\Quote;
+use Carbon\Carbon;
 use Illuminate\Support\Collection;
 
 class QuotationService
@@ -28,7 +28,7 @@ class QuotationService
         return sprintf('%s-%s-%05d', $prefix, $year, $seq);
     }
 
-    public function defaultValidUntil(): \Carbon\Carbon
+    public function defaultValidUntil(): Carbon
     {
         return now()->addDays((int) config('quotation.default_validity_days', 14))->startOfDay();
     }
@@ -159,8 +159,8 @@ class QuotationService
                 'name' => config('app.name', 'Urban Focus'),
                 'email' => config('business.email'),
                 'phone' => config('business.phone'),
-                'vat_number' => '',
-                'company_reg' => '',
+                'vat_number' => business_vat_number(),
+                'company_reg' => business_company_reg(),
                 'address' => config('business.address'),
                 'website' => config('business.website'),
             ],

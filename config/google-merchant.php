@@ -21,6 +21,13 @@ return [
 
     'return_policy_label' => env('GOOGLE_MERCHANT_RETURN_LABEL', '14 Day Returns'),
 
+    // Published returns page: 14 calendar days. Empty string omits the policy from schema.
+    'return_days' => env('GOOGLE_MERCHANT_RETURN_DAYS', 14),
+
+    // Returns page: courier / return shipping costs may apply unless Urban Focus is at fault.
+    // Set empty to omit returnFees from product schema.
+    'return_fees' => env('GOOGLE_MERCHANT_RETURN_FEES', 'https://schema.org/ReturnShippingFees'),
+
     // 'clean' = Brand + Name + SKU without repeats (brand/SKU dropped when the name already has them,
     // _BIN_ SKUs never shown). 'legacy' = old "Brand SKU Name" format (rollback switch).
     'title_format' => env('GOOGLE_MERCHANT_TITLE_FORMAT', 'clean'),

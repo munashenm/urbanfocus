@@ -4,8 +4,9 @@ namespace App\Services;
 
 use App\Models\Article;
 use App\Models\Product;
-use App\Support\ShippingQuote;
 use App\Support\SafeCache;
+use App\Support\ShippingQuote;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use SimpleXMLElement;
@@ -82,13 +83,58 @@ class FeedService
      */
     public function googleMerchantXml(): string
     {
-        return $this->rememberFeed('google-merchant.xml', function () {
-            return $this->buildMerchantCenterRss(
+        $contents = file_get_contents($this->googleMerchantFeedPath());
+
+        return is_string($contents) ? $contents : '';
+    }
+
+    /**
+     * Cached feed file. A fresh file is streamed to the client without
+     * reading the whole document into a string first.
+     */
+    public function googleMerchantFeedPath(): string
+    {
+        $path = storage_path('app/feeds/google-merchant.xml');
+        $ttl = $this->feedCacheTtl();
+
+        if (! app()->environment('testing') && is_file($path) && filesize($path) > 0 && (time() - filemtime($path)) < $ttl) {
+            return $path;
+        }
+
+        $lock = Cache::lock('feed-build:google-merchant.xml', 300);
+
+        if (! $lock->get()) {
+            if (is_file($path) && filesize($path) > 0) {
+                return $path;
+            }
+
+            $lock->block(90);
+        }
+
+        try {
+            if (! app()->environment('testing') && is_file($path) && filesize($path) > 0 && (time() - filemtime($path)) < $ttl) {
+                return $path;
+            }
+
+            set_time_limit(300);
+            $directory = dirname($path);
+            if (! is_dir($directory)) {
+                mkdir($directory, 0755, true);
+            }
+
+            $tmp = $path.'.tmp';
+            $this->buildMerchantCenterRss(
                 'Urban Focus Products',
                 'IT products from Urban Focus South Africa',
-                true
+                true,
+                $tmp
             );
-        });
+            rename($tmp, $path);
+
+            return $path;
+        } finally {
+            optional($lock)->release();
+        }
     }
 
     /**
@@ -148,7 +194,7 @@ class FeedService
 
             file_put_contents($path, $xml);
             Cache::forget($legacyCacheKey);
-            \App\Support\SafeCache::forget($legacyCacheKey);
+            SafeCache::forget($legacyCacheKey);
 
             return $xml;
         } finally {
@@ -156,10 +202,14 @@ class FeedService
         }
     }
 
-    protected function buildMerchantCenterRss(string $channelTitle, string $channelDescription, bool $applyGoogleExcludes = false): string
+    protected function buildMerchantCenterRss(string $channelTitle, string $channelDescription, bool $applyGoogleExcludes = false, ?string $path = null): string
     {
         $writer = new XMLWriter;
-        $writer->openMemory();
+        if ($path !== null) {
+            $writer->openUri($path);
+        } else {
+            $writer->openMemory();
+        }
         $writer->startDocument('1.0', 'UTF-8');
         $writer->startElement('rss');
         $writer->writeAttribute('version', '2.0');
@@ -196,6 +246,12 @@ class FeedService
         $writer->endElement();
         $writer->endElement();
         $writer->endDocument();
+
+        if ($path !== null) {
+            $writer->flush();
+
+            return '';
+        }
 
         return $writer->outputMemory();
     }
@@ -418,7 +474,7 @@ class FeedService
      * @param  array<string, mixed>  $listing
      * @return list<string|int|float|null>
      */
-    protected function bobShopBulkloadRow(Product $product, array $listing, \Carbon\Carbon $start, \Carbon\Carbon $stop, string $dateFormat): array
+    protected function bobShopBulkloadRow(Product $product, array $listing, Carbon $start, Carbon $stop, string $dateFormat): array
     {
         $quantity = $this->bobShopBulkloadQuantity($product);
         $buyNow = number_format($product->effective_price, 2, '.', '');

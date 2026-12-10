@@ -23,8 +23,10 @@ use App\Http\Controllers\Admin\RoleController as AdminRoleController;
 use App\Http\Controllers\Admin\SettingsController as AdminSettingsController;
 use App\Http\Controllers\Admin\SocialController as AdminSocialController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
+use App\Http\Controllers\Auth\ForgotPasswordController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
+use App\Http\Controllers\Auth\ResetPasswordController;
 use App\Http\Controllers\B2bController;
 use App\Http\Controllers\BlackFridayController;
 use App\Http\Controllers\BlogController;
@@ -37,6 +39,7 @@ use App\Http\Controllers\ChatController;
 use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\ImageController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\NewsletterController;
 use App\Http\Controllers\OrderTrackingController;
@@ -51,6 +54,7 @@ use App\Http\Controllers\ShopController;
 use App\Http\Controllers\StockAlertController;
 use App\Http\Controllers\StorageController;
 use App\Models\Brand;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
@@ -78,6 +82,13 @@ Route::get('/blog/{article}', fn (string $article) => redirect()->route('blog.sh
 
 Route::get('/case-studies', [CaseStudyController::class, 'index'])->name('case-studies.index');
 Route::get('/case-studies/{slug}', [CaseStudyController::class, 'show'])->name('case-studies.show');
+Route::get('/search', function (Request $request) {
+    $query = array_filter([
+        'q' => $request->query('q'),
+    ], fn ($value) => is_string($value) && $value !== '');
+
+    return redirect()->route('shop.index', $query, 301);
+})->name('search.legacy');
 Route::get('/search/suggest', [SearchController::class, 'suggest'])->name('search.suggest');
 Route::get('/category/{parent}/{child}', [CategoryController::class, 'showChild'])->name('categories.show.child');
 Route::get('/category/{category}', [CategoryController::class, 'show'])->name('categories.show');
@@ -85,8 +96,10 @@ Route::get('/product/{product:slug}', [ProductController::class, 'show'])->name(
 Route::post('/product/{product:slug}/stock-alert', [StockAlertController::class, 'store'])->middleware('throttle:10,1')->name('products.stock-alert');
 
 Route::get('/storage/{path}', [StorageController::class, 'show'])->where('path', '.*')->name('storage.serve');
+Route::get('/img/{width}/{path}', [ImageController::class, 'show'])->where(['width' => '320|480|640|960', 'path' => '.*'])->name('images.resized');
 
 Route::get('/css/{path}', fn (string $path) => app(PublicAssetController::class)->show($path, 'css'))->where('path', '.*')->name('assets.css');
+Route::get('/fonts/{path}', fn (string $path) => app(PublicAssetController::class)->show($path, 'fonts'))->where('path', '.*')->name('assets.fonts');
 Route::get('/js/{path}', fn (string $path) => app(PublicAssetController::class)->show($path, 'js'))->where('path', '.*')->name('assets.js');
 Route::get('/images/{path}', fn (string $path) => app(PublicAssetController::class)->show($path, 'images'))->where('path', '.*')->name('assets.images');
 Route::get('/favicon.svg', fn () => app(PublicAssetController::class)->show('favicon.svg'));
@@ -150,6 +163,10 @@ Route::get('/upload-rfq', fn () => redirect()->route('b2b.rfq'))->name('rfq.uplo
 Route::get('/login', [LoginController::class, 'showLoginForm'])->name('login');
 Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:10,1');
 Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
+Route::get('/password/reset', [ForgotPasswordController::class, 'create'])->name('password.request');
+Route::post('/password/email', [ForgotPasswordController::class, 'store'])->middleware('throttle:5,1')->name('password.email');
+Route::get('/password/reset/{token}', [ResetPasswordController::class, 'create'])->name('password.reset');
+Route::post('/password/reset', [ResetPasswordController::class, 'store'])->middleware('throttle:5,1')->name('password.update');
 Route::get('/register', [RegisterController::class, 'showRegistrationForm'])->name('register');
 Route::post('/register', [RegisterController::class, 'register'])->middleware('throttle:5,1');
 

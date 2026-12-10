@@ -8,8 +8,8 @@ use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\Tag;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use App\Support\SafeCache;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
@@ -289,7 +289,6 @@ class SeoService
             'image' => asset('images/logo-stacked.png'),
             'description' => config('seo.entity.description', config('seo.defaults.description')),
             'email' => config('business.email'),
-            'telephone' => '+'.ltrim((string) config('business.phone_tel'), '+'),
             'address' => $this->postalAddress(),
             'areaServed' => [
                 '@type' => 'Country',
@@ -305,13 +304,17 @@ class SeoService
             ],
             'contactPoint' => [
                 '@type' => 'ContactPoint',
-                'telephone' => '+'.ltrim((string) config('business.phone_tel'), '+'),
                 'email' => config('business.email'),
                 'contactType' => 'sales',
                 'areaServed' => 'ZA',
                 'availableLanguage' => ['en', 'en-ZA'],
             ],
         ];
+
+        if ($phone = $this->schemaTelephone()) {
+            $schema['telephone'] = $phone;
+            $schema['contactPoint']['telephone'] = $phone;
+        }
 
         if ($sameAs !== []) {
             $schema['sameAs'] = $sameAs;
@@ -397,7 +400,7 @@ class SeoService
 
     public function localBusinessSchema(): array
     {
-        return [
+        $schema = [
             '@context' => 'https://schema.org',
             '@type' => 'LocalBusiness',
             'name' => config('app.name'),
@@ -405,7 +408,6 @@ class SeoService
             'logo' => asset('images/logo-stacked.png'),
             'image' => asset('images/logo-stacked.png'),
             'email' => config('business.email'),
-            'telephone' => '+'.ltrim((string) config('business.phone_tel'), '+'),
             'address' => $this->postalAddress(),
             'areaServed' => array_map(fn (string $city) => [
                 '@type' => 'City',
@@ -415,6 +417,19 @@ class SeoService
             'priceRange' => '$$',
             'openingHours' => config('business.hours'),
         ];
+
+        if ($phone = $this->schemaTelephone()) {
+            $schema['telephone'] = $phone;
+        }
+
+        return $schema;
+    }
+
+    protected function schemaTelephone(): ?string
+    {
+        $phone = business_phone_e164();
+
+        return $phone !== '' ? $phone : null;
     }
 
     /** @return list<array{question: string, answer: string}> */
@@ -838,13 +853,24 @@ class SeoService
     /** @return array<string, string> */
     protected function postalAddress(): array
     {
-        return [
+        $address = [
             '@type' => 'PostalAddress',
-            'streetAddress' => trim(config('business.address.line1').' '.config('business.address.line2')),
-            'addressLocality' => config('business.address.city'),
-            'addressRegion' => config('business.address.province'),
-            'postalCode' => config('business.address.postal_code'),
-            'addressCountry' => config('seo.defaults.country', 'ZA'),
+            'streetAddress' => business_street_address(),
+            'addressLocality' => (string) config('business.address.city'),
+            'addressRegion' => (string) config('business.address.province'),
+            'addressCountry' => (string) config('seo.defaults.country', 'ZA'),
         ];
+
+        $line2 = trim((string) config('business.address.line2'));
+        if ($line2 !== '') {
+            $address['name'] = $line2;
+        }
+
+        $postal = trim((string) config('business.address.postal_code'));
+        if ($postal !== '') {
+            $address['postalCode'] = $postal;
+        }
+
+        return array_filter($address, fn ($value) => $value !== '');
     }
 }

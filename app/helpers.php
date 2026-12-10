@@ -1,5 +1,8 @@
 <?php
 
+use App\Models\Setting;
+use App\Services\SeoIndexPolicy;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 if (! function_exists('public_asset_version')) {
@@ -84,6 +87,35 @@ if (! function_exists('is_catalog_placeholder_path')) {
         }
 
         return false;
+    }
+}
+
+if (! function_exists('responsive_image_url')) {
+    /**
+     * Same-origin resized variant of a /storage product image.
+     * External URLs and SVGs are returned unchanged.
+     */
+    function responsive_image_url(?string $url, int $width): string
+    {
+        $width = in_array($width, [320, 480, 640, 960], true) ? $width : 480;
+
+        if ($url === null || $url === '') {
+            return product_image_url();
+        }
+
+        $path = (string) (parse_url($url, PHP_URL_PATH) ?? '');
+        $marker = '/storage/';
+        $pos = strpos($path, $marker);
+        if ($pos === false) {
+            return $url;
+        }
+
+        $relative = ltrim(substr($path, $pos + strlen($marker)), '/');
+        if ($relative === '' || str_contains($relative, '..') || str_ends_with(strtolower($relative), '.svg')) {
+            return $url;
+        }
+
+        return url('/img/'.$width.'/'.$relative);
     }
 }
 
@@ -185,8 +217,8 @@ if (! function_exists('seo_canonical_url')) {
                 'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content',
                 'gclid', 'fbclid', 'msclkid', 'ttclid', 'mc_cid', 'mc_eid',
             ]),
-            class_exists(\App\Services\SeoIndexPolicy::class)
-                ? \App\Services\SeoIndexPolicy::JUNK_PARAM_KEYS
+            class_exists(SeoIndexPolicy::class)
+                ? SeoIndexPolicy::JUNK_PARAM_KEYS
                 : [],
         )), true);
 
@@ -452,6 +484,46 @@ if (! function_exists('business_phone_e164')) {
     }
 }
 
+if (! function_exists('business_configured_value')) {
+    /**
+     * Admin settings override env/config. A saved empty string stays empty
+     * so the storefront does not fall back to a stale env value.
+     */
+    function business_configured_value(string $settingKey, string $configKey): string
+    {
+        $fromConfig = trim((string) config($configKey, ''));
+
+        try {
+            if (! Schema::hasTable('settings')) {
+                return $fromConfig;
+            }
+
+            $stored = Setting::get($settingKey, null);
+            if ($stored === null) {
+                return $fromConfig;
+            }
+
+            return trim((string) $stored);
+        } catch (Throwable) {
+            return $fromConfig;
+        }
+    }
+}
+
+if (! function_exists('business_vat_number')) {
+    function business_vat_number(): string
+    {
+        return business_configured_value('business_vat_number', 'business.vat_number');
+    }
+}
+
+if (! function_exists('business_company_reg')) {
+    function business_company_reg(): string
+    {
+        return business_configured_value('business_company_reg', 'business.company_reg');
+    }
+}
+
 if (! function_exists('business_street_address')) {
     /** Street line only. The known "17 Waterloo RD" spelling is normalised to "Rd". */
     function business_street_address(): string
@@ -523,4 +595,3 @@ if (! function_exists('seo_google_review_profile')) {
         ];
     }
 }
-

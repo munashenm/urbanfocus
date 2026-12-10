@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Services\FeedService;
 use App\Services\SeoService;
 use Illuminate\Http\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SeoController extends Controller
 {
@@ -139,10 +140,23 @@ class SeoController extends Controller
         }
     }
 
-    public function googleMerchantFeed(FeedService $feed): Response
+    public function googleMerchantFeed(FeedService $feed): StreamedResponse|Response
     {
         try {
-            return response($feed->googleMerchantXml(), 200, ['Content-Type' => 'application/xml; charset=UTF-8']);
+            $path = $feed->googleMerchantFeedPath();
+
+            return response()->stream(function () use ($path) {
+                $handle = fopen($path, 'rb');
+                if ($handle === false) {
+                    return;
+                }
+                fpassthru($handle);
+                fclose($handle);
+            }, 200, [
+                'Content-Type' => 'application/xml; charset=UTF-8',
+                'Cache-Control' => 'public, max-age=3600',
+                'Content-Length' => (string) filesize($path),
+            ]);
         } catch (\Throwable $e) {
             report($e);
 

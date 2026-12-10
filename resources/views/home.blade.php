@@ -32,7 +32,11 @@
                         <div class="row align-items-center min-vh-50">
                             <div class="col-lg-7 hero-content py-5">
                                 <span class="hero-eyebrow">{{ $slide['eyebrow'] }}</span>
-                                <h1 class="hero-title">{{ $slide['title'] }}</h1>
+                                @if($i === 0)
+                                    <h1 class="hero-title">{{ $slide['title'] }}</h1>
+                                @else
+                                    <h2 class="hero-title">{{ $slide['title'] }}</h2>
+                                @endif
                                 <p class="hero-lead">{{ $slide['subtitle'] }}</p>
                                 <div class="d-flex flex-wrap gap-2 mb-4">
                                     @php

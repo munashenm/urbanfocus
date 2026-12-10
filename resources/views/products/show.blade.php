@@ -14,6 +14,7 @@
 @endif
 
 @push('head')
+<script>document.documentElement.classList.add('has-mobile-buy-bar')</script>
 <meta property="product:price:amount" content="{{ number_format((float) $product->effective_price, 2, '.', '') }}">
 <meta property="product:price:currency" content="ZAR">
 <meta property="product:availability" content="{{ $product->schemaAvailabilityUrl() }}">
@@ -46,7 +47,7 @@
         <div class="col-lg-6">
             <div class="product-detail-image">
                 @php $primaryAlt = $product->images->first()?->alt_text ?: $product->imageAlt(); @endphp
-                <img id="productMainImage" src="{{ $product->display_image_url }}" alt="{{ $primaryAlt }}" width="500" height="500" loading="eager" fetchpriority="high" decoding="async">
+                <img id="productMainImage" src="{{ responsive_image_url($product->display_image_url, 960) }}" srcset="{{ responsive_image_url($product->display_image_url, 640) }} 640w, {{ responsive_image_url($product->display_image_url, 960) }} 960w" sizes="(max-width: 991px) 100vw, 500px" alt="{{ $primaryAlt }}" width="500" height="500" loading="eager" fetchpriority="high" decoding="async">
             </div>
             @if($product->images->count() > 1)
                 <div class="d-flex gap-2 mt-3 flex-wrap product-thumbs">
@@ -92,7 +93,7 @@
             <div class="product-meta-cards mb-4">
                 <div class="product-meta-card">
                     <span class="label">Availability</span>
-                    <span class="{{ $product->isAvailable() || $product->isQuoteOnly() ? 'text-success' : 'text-danger' }} fw-semibold">
+                    <span class="stock-{{ $product->stockTone() }} fw-semibold">
                         {{ $product->availabilityLabel() }}
                     </span>
                 </div>
@@ -290,14 +291,14 @@
     <div class="container d-flex align-items-center justify-content-between gap-2 py-2">
         <div>
             <strong class="d-block">R {{ number_format($product->effective_price, 2) }}</strong>
-            <span class="small {{ $product->isAvailable() || $product->isQuoteOnly() ? 'text-success' : 'text-danger' }}">{{ $product->availabilityLabel() }}</span>
+            <span class="small stock-{{ $product->stockTone() }}">{{ $product->availabilityLabel() }}</span>
         </div>
         @if($product->isQuoteOnly())
             <a href="{{ route('b2b.quote', ['product' => $product->id]) }}" class="btn btn-primary btn-sm">Request Quote</a>
         @elseif($product->isAvailable())
-            <form action="{{ route('cart.add', $product) }}" method="POST" class="d-flex align-items-center gap-2">
+            <form action="{{ route('cart.add', $product) }}" method="POST" class="mobile-buy-form">
                 @csrf
-                <input type="number" name="quantity" value="1" min="1" max="{{ $product->stock_quantity ?: 99 }}" class="form-control form-control-sm product-qty-input" aria-label="Quantity">
+                <input type="hidden" name="quantity" value="1">
                 <button type="submit" class="btn btn-primary">Add to Cart</button>
             </form>
         @else
