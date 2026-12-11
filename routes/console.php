@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\SupplierSchedule;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -25,6 +26,8 @@ Schedule::command('chat:weekly-summary')
     ->weeklyOn(1, '08:00')
     ->timezone('Africa/Johannesburg')
     ->withoutOverlapping();
+
+SupplierSchedule::register(app(Illuminate\Console\Scheduling\Schedule::class));
 
 // Multi-supplier rule (config/suppliers.php). Scheduled ONLY when MULTI_SUPPLIER_ENABLED=true;
 // off by default, so nothing here runs until Munashe switches it on.

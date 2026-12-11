@@ -10,6 +10,8 @@ use App\Models\Product;
 use App\Models\ProductImage;
 use App\Services\ImageService;
 use App\Services\InternalPricingCopySanitizer;
+use App\Services\PriceFloor;
+use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -87,6 +89,9 @@ class ProductController extends Controller
         $publicationStatus = $validated['publication_status'] ?? 'draft';
         unset($validated['publication_status']);
         $validated['slug'] = $this->uniqueSlug($validated['slug'] ?? null, $validated['name']);
+        if ($message = $this->guardSellingPrices($validated, null)) {
+            return back()->withInput()->withErrors(['price' => $message]);
+        }
 
         try {
             $product = Product::create($validated);
@@ -117,6 +122,9 @@ class ProductController extends Controller
         $publicationStatus = $validated['publication_status'] ?? $product->publicationStatus();
         unset($validated['publication_status']);
         $validated['slug'] = $this->uniqueSlug($validated['slug'] ?? null, $validated['name'], $product->id);
+        if ($message = $this->guardSellingPrices($validated, $product)) {
+            return back()->withInput()->withErrors(['price' => $message]);
+        }
 
         try {
             if ($product->trashed() && $publicationStatus !== 'archived') {
@@ -155,6 +163,16 @@ class ProductController extends Controller
             : null;
         $copy->slug = $this->uniqueSlug(null, $copy->name);
         $copy->is_active = false;
+        $trusted = app(PriceFloor::class)->exVatCost($product);
+        if ($trusted !== null) {
+            $copy->price = app(PriceFloor::class)->clamp(
+                (float) $copy->price,
+                $trusted,
+                (float) $copy->price,
+                (string) $copy->sku,
+                'admin-duplicate'
+            )['price'];
+        }
         $copy->save();
 
         foreach ($product->images as $image) {
@@ -360,6 +378,26 @@ class ProductController extends Controller
         $product->forceDelete();
     }
 
+    protected function guardSellingPrices(array $data, ?Product $existing): ?string
+    {
+        $floor = app(PriceFloor::class);
+        $submitted = (float) ($data['cost_price'] ?? 0);
+        $previous = (float) ($existing->cost_price ?? 0);
+        $changed = $existing === null || abs($submitted - $previous) >= 0.01;
+        $cost = $floor->adminCost($existing, $submitted, $changed);
+        $sku = (string) ($data['sku'] ?? $existing?->sku ?? '');
+        $current = $existing ? (float) $existing->price : null;
+        $message = $floor->rejection((float) $data['price'], $cost, $current, $sku, 'admin');
+        if ($message !== null) {
+            return $message;
+        }
+        if (! empty($data['sale_price'])) {
+            return $floor->rejection((float) $data['sale_price'], $cost, $current, $sku, 'admin');
+        }
+
+        return null;
+    }
+
     protected function validateProduct(Request $request, ?int $id = null): array
     {
         return $request->validate([
@@ -429,9 +467,10 @@ class ProductController extends Controller
         foreach (['sale_starts_at', 'sale_ends_at'] as $field) {
             if (! array_key_exists($field, $data) || $data[$field] === null || $data[$field] === '') {
                 $data[$field] = null;
+
                 continue;
             }
-            $data[$field] = \Carbon\Carbon::parse($data[$field], 'Africa/Johannesburg');
+            $data[$field] = Carbon::parse($data[$field], 'Africa/Johannesburg');
         }
 
         $data['promo_label'] = trim((string) ($data['promo_label'] ?? '')) ?: null;

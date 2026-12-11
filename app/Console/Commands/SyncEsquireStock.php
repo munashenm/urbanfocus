@@ -2,10 +2,12 @@
 
 namespace App\Console\Commands;
 
-use App\Support\ManualPriceLock;
-use App\Support\MultiSupplier;
 use App\Models\Product;
 use App\Services\BlackFridaySpecialService;
+use App\Services\PriceFloor;
+use App\Support\CatalogCache;
+use App\Support\ManualPriceLock;
+use App\Support\MultiSupplier;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -140,6 +142,11 @@ class SyncEsquireStock extends Command
                             $s['price_locked'] = ($s['price_locked'] ?? 0) + 1; // manual price: raise only
                             $price = ManualPriceLock::guard($p, $price);
                         }
+                        $guard = app(PriceFloor::class)->clamp($price, $cost, $old, (string) $p->sku, 'esquire:sync');
+                        if ($guard['clamped']) {
+                            $s['price_floored'] = ($s['price_floored'] ?? 0) + 1;
+                        }
+                        $price = $guard['price'];
                         if ($this->salePriceIsProtected($p)) {
                             if (abs((float) $p->cost_price - $cost) >= 0.01) {
                                 $upd['cost_price'] = $cost;
@@ -189,6 +196,9 @@ class SyncEsquireStock extends Command
             ."\n\nPrice changes held for review (>".($cfg['max_price_change'] * 100)."%):\n".implode("\n", $held)
             ."\n\nLinked SKUs missing from feed:\n".implode("\n", $missing)."\n");
         file_put_contents($dir.'/sync_history.log', date('c').' '.$line."\n", FILE_APPEND);
+        if (! $dry && ($s['updated'] ?? 0) > 0) {
+            CatalogCache::forgetAfterSync();
+        }
 
         return self::SUCCESS;
     }

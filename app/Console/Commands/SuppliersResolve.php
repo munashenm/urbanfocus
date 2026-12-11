@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\Product;
 use App\Services\BlackFridaySpecialService;
 use App\Services\Suppliers\MultiSupplierResolver;
+use App\Support\CatalogCache;
 use App\Support\ManualPriceLock;
 use App\Support\MultiSupplier;
 use Illuminate\Console\Command;
@@ -143,6 +144,9 @@ class SuppliersResolve extends Command
             $n++;
         }
         fclose($bf);
+        if ($n > 0) {
+            CatalogCache::forgetAfterSync();
+        }
         $this->info("Applied $n product updates. backup: $backup");
 
         return self::SUCCESS;

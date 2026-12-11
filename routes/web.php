@@ -22,6 +22,7 @@ use App\Http\Controllers\Admin\ReportController as AdminReportController;
 use App\Http\Controllers\Admin\RoleController as AdminRoleController;
 use App\Http\Controllers\Admin\SettingsController as AdminSettingsController;
 use App\Http\Controllers\Admin\SocialController as AdminSocialController;
+use App\Http\Controllers\Admin\SyncStatusController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
@@ -213,6 +214,9 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
         Route::resource('categories', AdminCategoryController::class)->except(['show']);
         Route::resource('brands', AdminBrandController::class)->except(['show']);
         Route::get('inventory', [AdminInventoryController::class, 'index'])->name('inventory.index');
+        Route::get('sync-status', [SyncStatusController::class, 'index'])->name('sync-status.index');
+        Route::post('sync-status/loss-check', [SyncStatusController::class, 'queueLossCheck'])->middleware('permission:products.edit')->name('sync-status.loss-check');
+        Route::post('sync-status/reprice', [SyncStatusController::class, 'queueReprice'])->middleware('permission:products.edit')->name('sync-status.reprice');
         Route::get('catalog', [AdminCatalogController::class, 'index'])->name('catalog.index');
         Route::post('catalog/media-audit', [AdminCatalogController::class, 'runMediaAudit'])->middleware('permission:products.edit')->name('catalog.media-audit');
         Route::get('catalog/media-report/{file}', [AdminCatalogController::class, 'downloadMediaReport'])

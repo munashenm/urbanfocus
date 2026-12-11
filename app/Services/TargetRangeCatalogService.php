@@ -2,9 +2,9 @@
 
 namespace App\Services;
 
-use App\Support\ManualPriceLock;
 use App\Models\Product;
 use App\Models\ProductImage;
+use App\Support\ManualPriceLock;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
@@ -307,6 +307,17 @@ class TargetRangeCatalogService
     /**
      * @param  array<string, mixed>  $item
      */
+    protected function guardedRetailPrice(Product $product, float $price): float
+    {
+        $price = ManualPriceLock::guard($product, $price);
+        $trusted = app(PriceFloor::class)->exVatCost($product);
+        if ($trusted === null) {
+            return $price;
+        }
+
+        return app(PriceFloor::class)->clamp($price, $trusted, (float) $product->price, (string) $product->sku, 'catalog')['price'];
+    }
+
     protected function applyListingContent(Product $product, array $item, bool $updatePrice = true): void
     {
         $payload = [
@@ -320,7 +331,7 @@ class TargetRangeCatalogService
         ];
 
         if ($updatePrice) {
-            $payload['price'] = ManualPriceLock::guard($product, (float) $this->retailStreetPrice($item));
+            $payload['price'] = $this->guardedRetailPrice($product, (float) $this->retailStreetPrice($item));
             $payload['cost_price'] = $this->impliedCostPrice($item);
         }
 

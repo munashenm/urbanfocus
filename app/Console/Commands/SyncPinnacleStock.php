@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Product;
+use App\Support\CatalogCache;
 use App\Support\MultiSupplier;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Http;
@@ -84,7 +85,7 @@ class SyncPinnacleStock extends Command
         $s['feed_age_h'] = round($ageH, 1);
 
         // 4. Mass-OOS safety cap
-        if ($s['on_site'] > 0 && $s['to_oos'] / $s['on_site'] > $cfg['max_oos_fraction']) {
+        if ($s['on_site'] > 0 && $cfg['max_oos_fraction'] < $s['to_oos'] / $s['on_site']) {
             $this->writeLog($cfg, $dry, 'ABORTED', $s, $plan);
 
             return $this->stop(sprintf('%d of %d listed products (%.0f%%) would flip to out of stock (max %.0f%%); safety stop, nothing written.',
@@ -114,6 +115,9 @@ class SyncPinnacleStock extends Command
         $line = $this->writeLog($cfg, $dry, 'OK', $s, $plan);
         $this->info($line);
         Log::info($line);
+        if (! $dry && $n > 0) {
+            CatalogCache::forgetAfterSync();
+        }
 
         return self::SUCCESS;
     }
@@ -137,6 +141,7 @@ class SyncPinnacleStock extends Command
             if (! $p) {
                 $s['not_on_site']++;
                 $lists['not_on_site'][] = $sku;
+
                 continue;
             }
             $s['on_site']++;
@@ -148,6 +153,7 @@ class SyncPinnacleStock extends Command
                 $s['kept_other_supplier']++;
                 $lists['kept_other_supplier'][] = "$sku ($held)";
                 $f ? $s['in_feed']++ : $s['missing_from_feed']++;
+
                 continue; // leave the product untouched
             }
             if (! $f) {
@@ -160,6 +166,7 @@ class SyncPinnacleStock extends Command
                         $s['to_oos']++;
                     }
                 }
+
                 continue;
             }
             $s['in_feed']++;
@@ -276,16 +283,18 @@ class SyncPinnacleStock extends Command
             $path = $g['path'];
             if (! is_file($path)) {
                 $notes[] = $g['name'].': no cached feed';
+
                 continue;
             }
             $ageH = (time() - filemtime($path)) / 3600;
             if ($ageH > ($cfg['oos_guard_max_age_hours'] ?? 24)) {
                 $notes[] = sprintf('%s: cached feed %.0f h old, ignored', $g['name'], $ageH);
+
                 continue;
             }
             try {
                 $n = 0;
-                $r = new \XMLReader();
+                $r = new \XMLReader;
                 if (! $r->open($path, null, LIBXML_NONET | LIBXML_COMPACT)) {
                     throw new \RuntimeException('cannot open');
                 }

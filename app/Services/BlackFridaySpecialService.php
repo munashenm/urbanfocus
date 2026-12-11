@@ -35,6 +35,7 @@ class BlackFridaySpecialService
             'pending' => [],
             'above_current_price' => [],
             'not_found' => [],
+            'below_floor' => [],
         ];
 
         foreach ($this->offers() as $offer) {
@@ -59,9 +60,20 @@ class BlackFridaySpecialService
                 continue;
             }
 
-            $sale = round((float) $offer['sale_price'], 2);
+            $offerSale = round((float) $offer['sale_price'], 2);
             foreach ($products as $product) {
                 $price = round((float) $product->price, 2);
+                $sale = $offerSale;
+                $minimum = app(PriceFloor::class)->minimum(app(PriceFloor::class)->exVatCost($product));
+                if ($minimum !== null && $sale < $minimum) {
+                    if ($minimum + 0.009 < $price) {
+                        $sale = $minimum;
+                    } else {
+                        $result['below_floor'][] = (string) $product->sku;
+
+                        continue;
+                    }
+                }
                 if (! empty($offer['introductory']) && abs($price - $sale) < 0.009 && $product->sale_price === null) {
                     $result['introduced'][] = (string) $product->sku;
 

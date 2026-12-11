@@ -66,7 +66,7 @@
                                 <input id="sale_ends_at" type="datetime-local" name="sale_ends_at" class="form-control" value="{{ old('sale_ends_at', optional($product->sale_ends_at)->timezone('Africa/Johannesburg')->format('Y-m-d\TH:i')) }}">
                             </div>
                             <div class="col-md-4">
-                                <label class="form-label">Cost price</label>
+                                <label class="form-label">Supplier cost (ex VAT)</label>
                                 <input type="number" step="0.01" name="cost_price" class="form-control" value="{{ old('cost_price', $product->cost_price) }}">
                             </div>
                         </div>

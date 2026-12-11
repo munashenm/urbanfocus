@@ -2,10 +2,12 @@
 
 namespace App\Console\Commands;
 
-use App\Support\ManualPriceLock;
-use App\Support\MultiSupplier;
 use App\Models\Product;
 use App\Services\AstrumApi;
+use App\Services\PriceFloor;
+use App\Support\CatalogCache;
+use App\Support\ManualPriceLock;
+use App\Support\MultiSupplier;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -144,6 +146,9 @@ class SyncAstrumStock extends Command
         $line = $this->writeLog($cfg, $dry, 'OK', $s, $plan);
         $this->info($line);
         Log::info($line);
+        if (! $dry && $n > 0) {
+            CatalogCache::forgetAfterSync();
+        }
 
         return self::SUCCESS;
     }
@@ -175,6 +180,7 @@ class SyncAstrumStock extends Command
             if (! $p) {
                 $s['not_on_site']++;
                 $lists['not_on_site'][] = $sku;
+
                 continue;
             }
             $s['on_site']++;
@@ -192,6 +198,7 @@ class SyncAstrumStock extends Command
                 if ($upd) {
                     $updates[$p->id] = $upd;
                 }
+
                 continue;
             }
 
@@ -262,6 +269,19 @@ class SyncAstrumStock extends Command
             $lists['price_locked'][] = "$sku kept ".(int) $current.' (proposed '.$new.')';
             $new = (int) round($current);
         }
+        $guard = app(PriceFloor::class)->clamp((float) $new, $cost, $current, $sku, 'astrum:sync');
+        if ($guard['clamped']) {
+            $raised = $guard['price'];
+            $jump = $current > 0 && ($raised - $current) / $current > $maxChange;
+            if ($jump) {
+                $s['price_held'] = ($s['price_held'] ?? 0) + 1;
+                $lists['price_held'][] = $sku;
+                $new = (int) round($current);
+            } else {
+                $new = (int) ceil($raised - 1e-9);
+                $s['price_floored'] = ($s['price_floored'] ?? 0) + 1;
+            }
+        }
         if ($current <= 0) {
             $upd['price'] = $new;
             $s['price_set']++;
@@ -312,16 +332,18 @@ class SyncAstrumStock extends Command
             $path = $g['path'];
             if (! is_file($path)) {
                 $notes[] = $g['name'].': no cached feed';
+
                 continue;
             }
             $ageH = (time() - filemtime($path)) / 3600;
             if ($ageH > ($cfg['oos_guard_max_age_hours'] ?? 24)) {
                 $notes[] = sprintf('%s: cached feed %.0f h old, ignored', $g['name'], $ageH);
+
                 continue;
             }
             try {
                 $n = 0;
-                $r = new \XMLReader();
+                $r = new \XMLReader;
                 if (! $r->open($path, null, LIBXML_NONET | LIBXML_COMPACT)) {
                     throw new \RuntimeException('cannot open');
                 }

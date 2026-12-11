@@ -8,9 +8,11 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductImage;
 use App\Services\BlackFridaySpecialService;
+use App\Services\PriceFloor;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -187,7 +189,7 @@ class StoreSyncController extends Controller
             'short_description' => Str::limit(trim(strip_tags((string) ($data['description'] ?? ''))), 500, ''),
             'meta_title' => trim((string) ($data['seoTitle'] ?? '')) ?: null,
             'meta_description' => trim((string) ($data['metaDescription'] ?? '')) ?: null,
-            'price' => $this->rands($data['unitPriceCents']),
+            'price' => $this->guardApiPrice($data['sku'], $this->rands($data['unitPriceCents'])),
             'sale_price' => null,
             'stock_quantity' => $data['stockQuantity'],
             'manage_stock' => true,
@@ -209,7 +211,19 @@ class StoreSyncController extends Controller
             'currency' => ['nullable', 'string', 'max:3'],
         ]);
 
-        $fill = ['price' => $this->rands($data['unitPriceCents'])];
+        $proposed = $this->rands($data['unitPriceCents']);
+        $rejection = app(PriceFloor::class)->rejection(
+            $proposed,
+            app(PriceFloor::class)->exVatCost($product),
+            (float) $product->price,
+            (string) $product->sku,
+            'api'
+        );
+        if ($rejection !== null) {
+            return response()->json(['error' => $rejection], 422);
+        }
+
+        $fill = ['price' => $proposed];
         if (! app(BlackFridaySpecialService::class)->preservesSellingPrice($product)) {
             $fill['sale_price'] = null;
         } else {
@@ -430,6 +444,21 @@ class StoreSyncController extends Controller
         }
 
         return $slug;
+    }
+
+    private function guardApiPrice(string $sku, float|string $price): float
+    {
+        $price = round((float) $price, 2);
+        Log::warning('price floor', [
+            'sku' => $sku,
+            'channel' => 'api-create',
+            'action' => 'flagged_unknown_cost',
+            'proposed' => $price,
+            'applied' => $price,
+            'floor' => null,
+        ]);
+
+        return $price;
     }
 
     private function rands(int $cents): string

@@ -2,11 +2,11 @@
 
 namespace App\Services;
 
-use App\Support\ManualPriceLock;
 use App\Models\Brand;
 use App\Models\Product;
 use App\Models\ProductImage;
 use App\Services\Social\SocialPostingService;
+use App\Support\ManualPriceLock;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -487,6 +487,17 @@ class HighMarginCatalogService
     /**
      * @param  array<string, mixed>  $item
      */
+    protected function guardedRetailPrice(Product $product, float $price): float
+    {
+        $price = ManualPriceLock::guard($product, $price);
+        $trusted = app(PriceFloor::class)->exVatCost($product);
+        if ($trusted === null) {
+            return $price;
+        }
+
+        return app(PriceFloor::class)->clamp($price, $trusted, (float) $product->price, (string) $product->sku, 'catalog')['price'];
+    }
+
     protected function applyListingContent(Product $product, array $item, bool $updatePrice = true): void
     {
         $availability = (string) ($item['availability'] ?? 'available_on_order');
@@ -518,7 +529,7 @@ class HighMarginCatalogService
         }
 
         if ($updatePrice) {
-            $payload['price'] = ManualPriceLock::guard($product, (float) $this->retailPrice($item));
+            $payload['price'] = $this->guardedRetailPrice($product, (float) $this->retailPrice($item));
             $payload['cost_price'] = $this->impliedCostPrice($item);
         }
 

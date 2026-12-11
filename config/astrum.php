@@ -38,11 +38,4 @@ return [
     'storage_dir' => storage_path('app/astrum'),
     'log_file' => storage_path('logs/astrum_sync.log'),
     'import_new_max' => (int) env('ASTRUM_IMPORT_NEW_MAX', 25),
-    'import_new_service_hashes' => [
-        '49b2b930f163630703520f8ad2547aa8',
-        'fa966431c3cfa88103fd0ecde12a669c',
-    ],
-    'import_new_sync_hashes' => [
-        '0122e605203436b2d753d8847bcae286',
-    ],
 ];

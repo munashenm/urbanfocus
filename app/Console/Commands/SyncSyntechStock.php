@@ -2,10 +2,12 @@
 
 namespace App\Console\Commands;
 
-use App\Support\ManualPriceLock;
-use App\Support\MultiSupplier;
 use App\Models\Product;
 use App\Services\BlackFridaySpecialService;
+use App\Services\PriceFloor;
+use App\Support\CatalogCache;
+use App\Support\ManualPriceLock;
+use App\Support\MultiSupplier;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -108,6 +110,11 @@ class SyncSyntechStock extends Command
                             $s['price_locked'] = ($s['price_locked'] ?? 0) + 1; // manual price: raise only
                             $price = ManualPriceLock::guard($p, $price);
                         }
+                        $guard = app(PriceFloor::class)->clamp($price, $f['cost'], $old, (string) $p->sku, 'syntech:sync');
+                        if ($guard['clamped']) {
+                            $s['price_floored'] = ($s['price_floored'] ?? 0) + 1;
+                        }
+                        $price = $guard['price'];
                         $big = $old > 0 && abs($price - $old) / $old > $cfg['max_price_change'];
                         if (abs($price - $old) >= 0.01 || abs((float) $p->cost_price - $f['cost']) >= 0.01) {
                             if ($big && ! $this->option('force-prices')) {
@@ -154,6 +161,9 @@ class SyncSyntechStock extends Command
             ."\n\nTagged SKUs missing from feed:\n".implode("\n", $missing)."\n";
         file_put_contents($dir.'/last_sync_report.txt', date('c')."\n".$report);
         file_put_contents($dir.'/sync_history.log', date('c').' '.$line."\n", FILE_APPEND);
+        if (! $dry && ($s['updated'] ?? 0) > 0) {
+            CatalogCache::forgetAfterSync();
+        }
 
         return self::SUCCESS;
     }

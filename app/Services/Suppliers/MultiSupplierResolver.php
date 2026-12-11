@@ -3,8 +3,10 @@
 namespace App\Services\Suppliers;
 
 use App\Services\AstrumApi;
+use App\Services\PriceFloor;
 use App\Support\ManualPriceLock;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Carbon;
 
 /**
  * Pure decision step for one multi-supplier product (no DB). Approved rule (29 Nov 2026):
@@ -40,7 +42,7 @@ class MultiSupplierResolver
         $fresh = [];
         foreach ($offers as $o) {
             $ts = $o['feed_updated_at'] ?? null;
-            $ts = $ts instanceof CarbonInterface ? $ts : ($ts ? \Illuminate\Support\Carbon::parse($ts) : null);
+            $ts = $ts instanceof CarbonInterface ? $ts : ($ts ? Carbon::parse($ts) : null);
             if ($ts !== null && $ts->greaterThanOrEqualTo($now->copy()->subHours($freshH)) && $o['stock_qty'] !== null) {
                 $fresh[] = $o;
             }
@@ -92,6 +94,11 @@ class MultiSupplierResolver
             } elseif (($multi['raise_only'] ?? true) && $current > 0 && $target < $current) {
                 $guarded = $current; // decision 4: raises only, never cut a current price
                 $out['price_note'] = 'raise_only_kept';
+            }
+            $absolute = app(PriceFloor::class)->minimum((float) $out['effective_cost']);
+            if ($absolute !== null && $guarded < $absolute) {
+                $guarded = $absolute;
+                $out['price_note'] = 'raised_to_no_loss_floor';
             }
             $max = (float) ($multi['max_price_change'] ?? 0.40);
             if ($current > 0 && abs($guarded - $current) / $current > $max) {
