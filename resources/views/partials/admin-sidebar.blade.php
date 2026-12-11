@@ -25,6 +25,7 @@
                 <a class="admin-nav-link {{ request()->routeIs('admin.brands.*') ? 'active' : '' }}" href="{{ route('admin.brands.index') }}"><span class="admin-nav-icon">🏷️</span> Brands</a>
             @endif
             <a class="admin-nav-link {{ request()->routeIs('admin.inventory.*') ? 'active' : '' }}" href="{{ route('admin.inventory.index') }}"><span class="admin-nav-icon">📋</span> Inventory</a>
+            <a class="admin-nav-link {{ request()->routeIs('admin.sync-status.*') ? 'active' : '' }}" href="{{ route('admin.sync-status.index') }}"><span class="admin-nav-icon">🔄</span> Sync status</a>
         @endpermission
     @endanypermission
 

@@ -2,8 +2,8 @@
 
 namespace App\Services;
 
-use App\Support\ManualPriceLock;
 use App\Models\Product;
+use App\Support\ManualPriceLock;
 
 class ProductPricingService
 {
@@ -158,6 +158,16 @@ class ProductPricingService
         }
         // Manual price lock: may raise, never lower.
         $newPrice = ManualPriceLock::guard($product, (float) $newPrice);
+        $trustedCost = app(PriceFloor::class)->exVatCost($product);
+        if ($trustedCost !== null) {
+            $newPrice = app(PriceFloor::class)->clamp(
+                $newPrice,
+                $trustedCost,
+                (float) $product->price,
+                (string) $product->sku,
+                'pricing:apply'
+            )['price'];
+        }
 
         $updates = [
             'cost_price' => $cost,
@@ -166,7 +176,13 @@ class ProductPricingService
 
         if ($product->sale_price && (float) $product->sale_price > 0 && (float) $product->sale_price <= $cost) {
             $newSale = $this->retailPrice((float) $product->sale_price, $product);
-            $updates['sale_price'] = $newSale < $newPrice ? $newSale : null;
+            if ($trustedCost !== null) {
+                $saleFloor = app(PriceFloor::class)->minimum($trustedCost);
+                if ($saleFloor !== null && $newSale < $saleFloor) {
+                    $newSale = $saleFloor < $newPrice ? $saleFloor : 0.0;
+                }
+            }
+            $updates['sale_price'] = $newSale > 0 && $newSale < $newPrice ? $newSale : null;
         }
 
         $product->update($updates);

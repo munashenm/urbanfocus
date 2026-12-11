@@ -88,6 +88,24 @@ return [
     | so a Dell mouse does not get laptop margins.
     */
     'competitive_brand_min_cost' => 4000,
+    /*
+    | Absolute no-loss floor (VAT-inclusive sell price). 5% gross profit on
+    | VAT-inclusive cost, plus the 3.9% + R1 payment fee, plus the R201 shipping
+    | allowance once that price is above R1,500. Rounded up to the next cent.
+    | INTERNAL ONLY. Never copy these figures into customer-facing copy.
+    */
+    'floor' => [
+        'vat' => 0.15,
+        'min_gross_profit' => (float) env('PRICE_MIN_GROSS_PROFIT', 0.05),
+        'payment_fee_percent' => (float) env('PRICE_PAYMENT_FEE_PERCENT', 3.9),
+        'payment_fee_fixed' => (float) env('PRICE_PAYMENT_FEE_FIXED', 1),
+        'shipping_threshold' => (float) env('PRICE_SHIPPING_THRESHOLD', 1500),
+        'shipping_allowance' => (float) env('PRICE_SHIPPING_ALLOWANCE', 201),
+        'max_drop' => (float) env('PRICE_REPRICE_MAX_DROP', 0.15),
+        'outlier_multiple' => (float) env('PRICE_OUTLIER_MULTIPLE', 2.5),
+        'review_tokens' => ['210-BMDW', 'P2722HE'],
+    ],
+
     'competitive_brand_markups' => [
         'dell' => 8,
         'hp' => 8,

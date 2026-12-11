@@ -3,12 +3,14 @@
 namespace App\Console\Commands;
 
 use App\Models\Product;
-use App\Services\CatalogOosPolicy;
 use App\Services\AstrumApi;
+use App\Services\CatalogOosPolicy;
+use App\Services\PriceFloor;
 use App\Services\ProductImportService;
+use App\Support\ImportNewGate;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Create hidden drafts for watched Astrum SKUs once national stock (JHB+CPT+DBN)
@@ -29,8 +31,8 @@ use Illuminate\Support\Facades\Log;
  *    (20% / 15% / 10% by resulting price, no FirstShop cap), never below no-loss.
  *  - Duplicates (SKU / MPN / barcode, including trashed) are skipped. Existing
  *    products are not touched and are not added to the Astrum sync list.
- *  - Refuses to run unless ProductImportService.php and SyncAstrumStock.php match
- *    a known md5. Default cap is 25 creates per run (--max).
+ *  - Refuses to run when import-new is disabled or the gate version does not match
+ *    App\Support\ImportNewGate (replaces the old md5 allow-list). Default cap is 25.
  *  - Read-only GETs only. The API key is never logged or printed.
  *
  * After a real run, created SKUs are appended to storage/app/astrum/skus.txt and
@@ -47,16 +49,7 @@ class AstrumImportNew extends Command
 
     protected $description = 'Create hidden drafts for watched Astrum products when national stock is available, at a no-loss-safe price, and write a review report';
 
-    public const SERVICE_HASHES = [
-        '49b2b930f163630703520f8ad2547aa8',
-        'fa966431c3cfa88103fd0ecde12a669c',
-    ];
-
-    public const SYNC_HASHES = [
-        '0122e605203436b2d753d8847bcae286',
-    ];
-
-    /** Harness-only: skip the md5 gate when tests inject stub files. */
+    /** Harness-only: skip the version gate when tests inject stub files. */
     public bool $skipHashGate = false;
 
     public static function norm(?string $v): string
@@ -188,12 +181,14 @@ class AstrumImportNew extends Command
             if (! $stock) {
                 $counts['missing_from_feed']++;
                 $report[] = ['decision' => 'MISSING_FROM_FEED', 'sku' => $code];
+
                 continue;
             }
             $qty = max(0, (int) ($stock['qty'] ?? 0));
             if ($qty <= 0) {
                 $counts['still_oos']++;
                 $report[] = ['decision' => 'STILL_OOS', 'sku' => $code, 'qty' => 0, 'cost_excl' => $costBySku[$key] ?? null];
+
                 continue;
             }
             $inStockSeen++;
@@ -201,6 +196,7 @@ class AstrumImportNew extends Command
             if (! $prep) {
                 $counts['skip_no_catalog']++;
                 $report[] = ['decision' => 'SKIP_NO_CATALOG', 'sku' => $code, 'qty' => $qty, 'note' => 'in stock but no prepared catalog row (thin/held copy)'];
+
                 continue;
             }
             $cost = $costBySku[$key] ?? 0.0;
@@ -211,19 +207,26 @@ class AstrumImportNew extends Command
             if ($reason !== null) {
                 $counts[$reason[0]] = ($counts[$reason[0]] ?? 0) + 1;
                 $report[] = ['decision' => $reason[1], 'sku' => $code, 'note' => $reason[2], 'qty' => $qty, 'cost_excl' => $cost];
+
                 continue;
             }
             if (count($eligible) >= $max) {
                 $counts['capped']++;
                 $report[] = ['decision' => 'CAPPED', 'sku' => $code, 'qty' => $qty, 'cost_excl' => $cost, 'note' => "in stock but over the --max={$max} cap this run"];
+
                 continue;
             }
 
             $prop = AstrumApi::tieredPrice($cost);
             $price = (int) $prop['price'];
+            $absolute = app(PriceFloor::class)->minimum($cost);
+            if ($absolute !== null && $price < $absolute) {
+                $price = (int) ceil($absolute - 1e-9);
+            }
             if (! AstrumApi::breakEvenOk($price, $cost)) {
                 $counts['skip_invalid']++;
                 $report[] = ['decision' => 'SKIP_BELOW_NO_LOSS', 'sku' => $code, 'qty' => $qty, 'cost_excl' => $cost, 'note' => 'proposed price failed break-even'];
+
                 continue;
             }
 
@@ -342,22 +345,8 @@ class AstrumImportNew extends Command
         if ($this->skipHashGate) {
             return null;
         }
-        $checks = [
-            'app/Services/ProductImportService.php' => config('astrum.import_new_service_hashes') ?: self::SERVICE_HASHES,
-            'app/Console/Commands/SyncAstrumStock.php' => config('astrum.import_new_sync_hashes') ?: self::SYNC_HASHES,
-        ];
-        foreach ($checks as $rel => $allowed) {
-            $path = base_path($rel);
-            if (! is_file($path)) {
-                return "md5 gate: {$rel} is missing. Refusing to run.";
-            }
-            $hash = md5_file($path);
-            if (! in_array($hash, $allowed, true)) {
-                return "md5 gate: {$rel} is {$hash}, which is not a known tested version. Refusing to run. Do not overwrite it.";
-            }
-        }
 
-        return null;
+        return ImportNewGate::blockReason();
     }
 
     public function readWatch(string $file): array
@@ -412,7 +401,7 @@ class AstrumImportNew extends Command
     }
 
     /**
-     * @return array{0:string,1:string,2:string}|null  [count key, decision, note]
+     * @return array{0:string,1:string,2:string}|null [count key, decision, note]
      */
     public function rejectReason(array $prep, float $cost, array $bySku, array $byMpn, array $byBarcode): ?array
     {

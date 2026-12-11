@@ -2,12 +2,12 @@
 
 namespace App\Services;
 
-use App\Support\ManualPriceLock;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductImage;
 use App\Services\Marketing\MakeWebhookService;
 use App\Services\Social\SocialPostingService;
+use App\Support\ManualPriceLock;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -233,7 +233,7 @@ class ProductImportService
                 }
 
                 try {
-                    DB::transaction(function () use ($data, $evaluation, &$imported, &$updated, &$skippedImageFailed, &$skippedNoImage, $samples, $sampleLimit) {
+                    DB::transaction(function () use ($data, $evaluation, &$imported, &$updated, &$skippedImageFailed, &$skippedNoImage) {
                         $result = $this->importRow($data, $evaluation);
                         $result === 'created' ? $imported++ : $updated++;
                     });
@@ -411,6 +411,10 @@ class ProductImportService
         if ($suppliedPrice > 0) {
             $retailPrice = $suppliedPrice;
         }
+        $noLoss = app(PriceFloor::class)->minimum($costPrice > 0 ? (float) $costPrice : null);
+        if ($noLoss !== null && $retailPrice < $noLoss) {
+            $retailPrice = $noLoss;
+        }
         if ($retailPrice <= 0) {
             return ['action' => 'skip', 'reason' => 'no_price', 'name' => $name];
         }
@@ -457,6 +461,23 @@ class ProductImportService
         $slug = $this->resolveImportSlug($name, $sku, $existing);
         $supplierImageUrl = $imageUrls[0] ?? ($data['supplier_image_url'] ?? null);
         $rawSupplierCost = $this->resolveCostPrice($data);
+        $costEx = $rawSupplierCost > 0 ? (float) $rawSupplierCost : null;
+        $guardedPrice = $existing
+            ? ManualPriceLock::guard($existing, (float) $regularPrice)
+            : (float) $regularPrice;
+        $regularPrice = app(PriceFloor::class)->clamp(
+            $guardedPrice,
+            $costEx,
+            $existing ? (float) $existing->price : null,
+            (string) ($sku ?: $existing?->sku),
+            'import'
+        )['price'];
+        if ($salePrice > 0 && $costEx !== null) {
+            $saleFloor = app(PriceFloor::class)->minimum($costEx);
+            if ($saleFloor !== null && $salePrice < $saleFloor) {
+                $salePrice = $saleFloor < $regularPrice ? $saleFloor : 0.0;
+            }
+        }
 
         $attributes = [
             'category_id' => $categoryId,
@@ -468,7 +489,7 @@ class ProductImportService
             'description' => $data['description'] ?? '',
             'cost_price' => $costPrice,
             'supplier_cost_price' => $rawSupplierCost > 0 ? $rawSupplierCost : ($existing?->supplier_cost_price),
-            'price' => $existing ? ManualPriceLock::guard($existing, (float) $regularPrice) : $regularPrice,
+            'price' => $regularPrice,
             'sale_price' => $salePrice > 0 && $salePrice < $regularPrice ? $salePrice : null,
             'stock_quantity' => $stockQty,
             'manage_stock' => true,
@@ -1076,7 +1097,7 @@ class ProductImportService
             return trim($matches[1]);
         }
 
-        return trim($sku, "=\"");
+        return trim($sku, '="');
     }
 
     protected function detectDelimiter(string $line): string

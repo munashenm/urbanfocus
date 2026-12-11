@@ -4,7 +4,9 @@ namespace App\Console\Commands;
 
 use App\Models\Product;
 use App\Services\AstrumApi;
+use App\Services\PriceFloor;
 use App\Services\ProductImportService;
+use App\Support\ImportNewGate;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 
@@ -129,6 +131,10 @@ class ImportAstrumProducts extends Command
             // Selling price is always the agreed tiered margin (no FirstShop cap), never below no-loss.
             $tiered = $cost > 0 ? AstrumApi::tieredPrice($cost) : ['price' => 0, 'basis' => 'no cost'];
             $price = (int) ($tiered['price'] ?? 0);
+            $absolute = $cost > 0 ? app(PriceFloor::class)->minimum($cost) : null;
+            if ($absolute !== null && $price < $absolute) {
+                $price = (int) ceil($absolute - 1e-9);
+            }
             $r['selling price'] = (string) $price;
 
             $brandName = trim($r['brand']);
@@ -138,11 +144,13 @@ class ImportAstrumProducts extends Command
                 || preg_match('/\b(pinn(acle|pos|sec)|firstshop)\b/i', $blob)) {
                 $counts['invalid']++;
                 $report[] = "INVALID\t{$sku}\tmissing sku/name/brand/image/cost, whitespace in SKU, or forbidden supplier wording";
+
                 continue;
             }
             if (! AstrumApi::breakEvenOk($price, $cost)) {
                 $counts['invalid']++;
                 $report[] = sprintf("INVALID\t%s\ttiered price R%.2f is below break-even for cost R%.2f", $sku, $price, $cost);
+
                 continue;
             }
 
@@ -164,6 +172,7 @@ class ImportAstrumProducts extends Command
             if ($hit) {
                 $counts['exists']++;
                 $report[] = "EXISTS\t{$sku}\t{$hit} (left untouched)";
+
                 continue;
             }
             $fileKeys = array_merge(array_values($keys), $bc !== '' ? ['B'.$bc] : []);
@@ -176,6 +185,7 @@ class ImportAstrumProducts extends Command
             if ($hit) {
                 $counts['dup_in_file']++;
                 $report[] = "DUP_IN_FILE\t{$sku}\tsame as row {$hit}";
+
                 continue;
             }
             foreach ($fileKeys as $k) {
@@ -317,17 +327,7 @@ class ImportAstrumProducts extends Command
         if ($this->skipHashGate) {
             return null;
         }
-        $rel = 'app/Services/ProductImportService.php';
-        $path = base_path($rel);
-        if (! is_file($path)) {
-            return "md5 gate: {$rel} is missing. Refusing to run.";
-        }
-        $hash = md5_file($path);
-        $allowed = config('astrum.import_new_service_hashes') ?: [];
-        if (! in_array($hash, $allowed, true)) {
-            return "md5 gate: {$rel} is {$hash}, which is not a known tested version. Refusing to run. Do not overwrite it.";
-        }
 
-        return null;
+        return ImportNewGate::blockReason();
     }
 }

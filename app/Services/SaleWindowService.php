@@ -26,6 +26,7 @@ class SaleWindowService
             $sku = trim((string) ($row['sku'] ?? ''));
             if ($sku === '') {
                 $invalid++;
+
                 continue;
             }
 
@@ -35,6 +36,7 @@ class SaleWindowService
 
             if (! $product) {
                 $notFound++;
+
                 continue;
             }
 
@@ -42,6 +44,7 @@ class SaleWindowService
             $next = $this->nextValues($product, $row);
             if ($next === null) {
                 $invalid++;
+
                 continue;
             }
 
@@ -154,6 +157,13 @@ class SaleWindowService
         $salePrice = round((float) $row['sale_price'], 2);
         if ($salePrice <= 0 || $salePrice >= (float) $product->price) {
             return null;
+        }
+        $minimum = app(PriceFloor::class)->minimum(app(PriceFloor::class)->exVatCost($product));
+        if ($minimum !== null && $salePrice < $minimum) {
+            if ($minimum >= (float) $product->price) {
+                return null;
+            }
+            $salePrice = $minimum;
         }
 
         try {

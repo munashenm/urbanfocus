@@ -2,9 +2,10 @@
 
 namespace App\Console\Commands;
 
-use App\Support\ManualPriceLock;
 use App\Models\Product;
 use App\Services\AstrumApi;
+use App\Services\PriceFloor;
+use App\Support\ManualPriceLock;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 
@@ -149,6 +150,7 @@ class RepriceAstrumProducts extends Command
             if (! $p) {
                 $s['missing']++;
                 $rows[] = ['decision' => 'MISSING', 'sku' => $sku];
+
                 continue;
             }
             $s['on_site']++;
@@ -157,10 +159,15 @@ class RepriceAstrumProducts extends Command
             if ($cost <= 0) {
                 $s['no_cost']++;
                 $rows[] = ['decision' => 'NO_COST', 'sku' => $sku, 'id' => $p->id, 'old_price' => $current, 'is_active' => (int) (bool) $p->is_active];
+
                 continue;
             }
             $t = AstrumApi::tieredPrice($cost);
             $new = (int) $t['price'];
+            $absolute = app(PriceFloor::class)->minimum($cost);
+            if ($absolute !== null && $new < $absolute) {
+                $new = (int) ceil($absolute - 1e-9);
+            }
             if (ManualPriceLock::blocks($p, (float) $new)) {
                 $s['skipped_locked'] = ($s['skipped_locked'] ?? 0) + 1;
                 $rows[] = [
@@ -169,6 +176,7 @@ class RepriceAstrumProducts extends Command
                     'is_active' => (int) (bool) $p->is_active,
                     'note' => 'manual price lock: never lowered by repricing',
                 ];
+
                 continue;
             }
             if (($t['tier'] ?? '') === '20%') {
@@ -183,6 +191,7 @@ class RepriceAstrumProducts extends Command
             if ($new < $t['floor']) {
                 $s['skipped_below_floor']++;
                 $rows[] = ['decision' => 'SKIP_BELOW_FLOOR', 'sku' => $sku, 'id' => $p->id, 'old_price' => $current, 'new_price' => $new, 'tier' => $t['tier']];
+
                 continue;
             }
             if ($current > 0 && abs($new - $current) > $current * $maxChange + 0.5) {
@@ -193,6 +202,7 @@ class RepriceAstrumProducts extends Command
                     'basis' => $t['basis'], 'is_active' => (int) (bool) $p->is_active,
                     'note' => 'would exceed --max-change; left unchanged',
                 ];
+
                 continue;
             }
             $row = [

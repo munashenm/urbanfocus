@@ -2,6 +2,8 @@
 
 namespace App\Console\Commands;
 
+use App\Services\PriceFloor;
+use App\Support\CatalogCache;
 use App\Support\ManualPriceLock;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -48,6 +50,7 @@ class ApplyPrices extends Command
             $price = (float) str_replace([',', 'R', ' '], '', (string) ($row[$iPrice] ?? ''));
             if ($sku === '' || $price <= 0) {
                 $bad[] = $sku ?: '(blank)';
+
                 continue;
             }
             $targets[$sku] = round($price, 2);
@@ -67,7 +70,13 @@ class ApplyPrices extends Command
             if ($soft) {
                 $q->whereNull('deleted_at');
             }
-            $found = $q->get(['id', 'sku', 'price', 'sale_price'])->keyBy(fn ($row) => (string) $row->sku);
+            $columns = ['id', 'sku', 'price', 'sale_price', 'cost_price'];
+            foreach (['supplier_cost_price', 'supplier_name', 'import_source'] as $column) {
+                if (Schema::hasColumn('products', $column)) {
+                    $columns[] = $column;
+                }
+            }
+            $found = $q->get($columns)->keyBy(fn ($row) => (string) $row->sku);
 
             foreach ($chunk as $sku => $new) {
                 $sku = (string) $sku;
@@ -75,14 +84,31 @@ class ApplyPrices extends Command
                 if (! $p) {
                     $s['not_found']++;
                     $missing[] = $sku;
+
                     continue;
                 }
                 $s['found']++;
                 $lockIds[] = $p->id;
                 $old = (float) $p->price;
+                $requested = $new;
+                $decision = app(PriceFloor::class)->clamp($requested, app(PriceFloor::class)->exVatCost($p), $old, $sku, 'prices:apply');
+                $new = $decision['price'];
+                if ($decision['flagged'] && abs($new - $old) < 0.01) {
+                    $s['held_no_cost'] = ($s['held_no_cost'] ?? 0) + 1;
+                    $lines[] = sprintf('%s held (no supplier cost, would lower)', $sku);
+
+                    continue;
+                }
+                if ($decision['clamped']) {
+                    $s['floored'] = ($s['floored'] ?? 0) + 1;
+                }
                 $clearSale = $p->sale_price !== null && (float) $p->sale_price > 0 && (float) $p->sale_price >= $new;
+                if (! $clearSale && $p->sale_price && $decision['floor'] !== null && (float) $p->sale_price < $decision['floor']) {
+                    $clearSale = true;
+                }
                 if (abs($old - $new) < 0.01 && ! $clearSale) {
                     $s['unchanged']++;
+
                     continue;
                 }
                 $upd = ['price' => $new];
@@ -108,6 +134,9 @@ class ApplyPrices extends Command
             ."\n\nNot found:\n".implode("\n", $missing)
             ."\n\nInvalid rows:\n".implode("\n", $bad)."\n";
         file_put_contents(storage_path('app/prices_apply_report.txt'), $report);
+        if (! $dry && $s['changed'] > 0) {
+            CatalogCache::forgetAfterSync();
+        }
         $this->info($summary);
 
         return self::SUCCESS;

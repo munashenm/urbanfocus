@@ -6,6 +6,7 @@ use App\Models\Product;
 use App\Models\ProductImage;
 use App\Services\CatalogFilterService;
 use App\Services\CategoryMapperService;
+use App\Services\ImageService;
 use App\Services\ProductImportService;
 use App\Services\ProductPricingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -15,6 +16,7 @@ use Tests\TestCase;
 class ProductImportServiceTest extends TestCase
 {
     use RefreshDatabase;
+
     private ProductImportService $import;
 
     protected function setUp(): void
@@ -36,7 +38,7 @@ class ProductImportServiceTest extends TestCase
         ]);
 
         $this->import = new ProductImportService(
-            app(\App\Services\ImageService::class),
+            app(ImageService::class),
             new ProductPricingService,
             new CatalogFilterService,
             new CategoryMapperService,
@@ -185,7 +187,7 @@ class ProductImportServiceTest extends TestCase
 
         $this->assertSame('create', $result['action']);
         $this->assertSame(4.0, $result['cost_price']);
-        $this->assertSame(5.6, $result['retail_price']);
+        $this->assertSame(6.08, $result['retail_price']);
     }
 
     public function test_skips_astrum_row_without_image(): void

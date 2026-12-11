@@ -4,11 +4,13 @@ namespace App\Console\Commands;
 
 use App\Models\Product;
 use App\Services\CatalogOosPolicy;
+use App\Services\PriceFloor;
 use App\Services\ProductImportService;
+use App\Support\ImportNewGate;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Create hidden drafts for watched Pinnacle stock codes once the live feed shows stock.
@@ -27,8 +29,8 @@ use Illuminate\Support\Facades\Log;
  *    match against ALL products including trashed. Existing products are not touched
  *    and are not added to the Pinnacle sync list (so ownership is not stolen).
  *  - Feed LastUpdated / min-item rules match pinnacle:sync. The feed URL is never logged.
- *  - Refuses to run unless ProductImportService.php and SyncPinnacleStock.php match a
- *    known md5 (the versions this command was tested against).
+ *  - Refuses to run when import-new is disabled or the gate version does not match
+ *    App\Support\ImportNewGate (replaces the old md5 allow-list).
  *  - Default cap is 40 creates per run (--max). --dry-run writes nothing.
  *
  * After a real run, created SKUs are appended to storage/app/pinnacle/skus.txt and a
@@ -45,17 +47,7 @@ class PinnacleImportNew extends Command
 
     protected $description = 'Create hidden drafts for watched Pinnacle products when the feed shows stock, at the no-loss price, and write a review report';
 
-    public const SERVICE_HASHES = [
-        '49b2b930f163630703520f8ad2547aa8',
-        'fa966431c3cfa88103fd0ecde12a669c',
-    ];
-
-    public const SYNC_HASHES = [
-        '22ed016d062ec9d91736fb59157e9b23',
-        '428a9543e28bc37441c4eb8addb46ad0',
-    ];
-
-    /** Harness-only: skip the md5 gate when tests inject stub files. */
+    /** Harness-only: skip the version gate when tests inject stub files. */
     public bool $skipHashGate = false;
 
     public static function norm(?string $v): string
@@ -316,11 +308,13 @@ class PinnacleImportNew extends Command
             if (! $item) {
                 $counts['missing_from_feed']++;
                 $report[] = ['decision' => 'MISSING_FROM_FEED', 'sku' => $code];
+
                 continue;
             }
             if (($item['stock'] ?? 0) <= 0) {
                 $counts['still_oos']++;
                 $report[] = ['decision' => 'STILL_OOS', 'sku' => $code, 'qty' => 0, 'cost_excl' => $item['cost']];
+
                 continue;
             }
             $inStockSeen++;
@@ -329,14 +323,16 @@ class PinnacleImportNew extends Command
                 $key = $reason[0];
                 $counts[$key] = ($counts[$key] ?? 0) + 1;
                 $report[] = ['decision' => $reason[1], 'sku' => $item['code'], 'note' => $reason[2], 'qty' => $item['stock'], 'cost_excl' => $item['cost']];
+
                 continue;
             }
             if (count($eligible) >= $max) {
                 $counts['capped']++;
                 $report[] = ['decision' => 'CAPPED', 'sku' => $item['code'], 'qty' => $item['stock'], 'cost_excl' => $item['cost'], 'note' => "in stock but over the --max={$max} cap this run"];
+
                 continue;
             }
-            $price = self::noLossPrice($item['cost']);
+            $price = self::draftSellPrice($item['cost']);
             $copy = self::buildCopy($item);
             $row = [
                 'sku' => $item['code'],
@@ -455,22 +451,20 @@ class PinnacleImportNew extends Command
         if ($this->skipHashGate) {
             return null;
         }
-        $checks = [
-            'app/Services/ProductImportService.php' => config('pinnacle.import_new_service_hashes') ?: self::SERVICE_HASHES,
-            'app/Console/Commands/SyncPinnacleStock.php' => config('pinnacle.import_new_sync_hashes') ?: self::SYNC_HASHES,
-        ];
-        foreach ($checks as $rel => $allowed) {
-            $path = base_path($rel);
-            if (! is_file($path)) {
-                return "md5 gate: {$rel} is missing. Refusing to run.";
-            }
-            $hash = md5_file($path);
-            if (! in_array($hash, $allowed, true)) {
-                return "md5 gate: {$rel} is {$hash}, which is not a known tested version. Refusing to run. Do not overwrite it.";
-            }
+
+        return ImportNewGate::blockReason();
+    }
+
+    /** No-loss draft price, never under the central 5% floor. */
+    public static function draftSellPrice(float $cost): float
+    {
+        $price = self::noLossPrice($cost);
+        $floor = app(PriceFloor::class)->minimum($cost);
+        if ($floor !== null && $price < $floor) {
+            $price = $floor < 10 ? ceil($floor - 1e-9) : ceil($floor / 10 - 1e-9) * 10;
         }
 
-        return null;
+        return (float) $price;
     }
 
     public function parseFeed(string $path): array
@@ -571,7 +565,7 @@ class PinnacleImportNew extends Command
         if (preg_match('/\s/', $sku)) {
             return ['skip_invalid', 'INVALID', 'whitespace in SKU'];
         }
-        $price = self::noLossPrice($item['cost']);
+        $price = self::draftSellPrice($item['cost']);
         if (! self::breakEvenOk($price, $item['cost'])) {
             return ['skip_invalid', 'INVALID', 'no-loss price is below break-even'];
         }
