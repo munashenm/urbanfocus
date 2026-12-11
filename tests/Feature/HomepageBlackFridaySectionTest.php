@@ -27,7 +27,7 @@ class HomepageBlackFridaySectionTest extends TestCase
         $this->get(route('home'))
             ->assertOk()
             ->assertDontSee('bf-home-specials', false)
-            ->assertDontSee('Black Friday Specials', false)
+            ->assertDontSee('Black Friday', false)
             ->assertDontSee('Deals end 30 November', false);
     }
 
@@ -49,9 +49,10 @@ class HomepageBlackFridaySectionTest extends TestCase
         $section = $this->specialsSection($response->getContent());
 
         $this->assertNotSame('', $section);
-        $this->assertStringContainsString('Black Friday Specials', $section);
-        $this->assertStringContainsString('Deals end 30 November', $section);
-        $this->assertStringContainsString(route('black-friday'), $section);
+        $this->assertStringContainsString('>Specials<', $section);
+        $this->assertStringNotContainsString('Black Friday', $section);
+        $this->assertStringNotContainsString('Deals end', $section);
+        $this->assertStringContainsString(route('specials'), $section);
         $this->assertStringContainsString('View all specials', $section);
         $this->assertStringContainsString(route('products.show', $featured), $section);
         $this->assertStringContainsString(route('products.show', $deep), $section);

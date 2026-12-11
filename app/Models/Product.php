@@ -171,12 +171,15 @@ class Product extends Model
     public function promoLabel(): string
     {
         $label = trim((string) $this->promo_label);
+        if ($label === '' || preg_match('/^(black friday( specials)?|bf deals)$/i', $label) === 1) {
+            return 'Specials';
+        }
 
-        return $label !== '' ? $label : 'Black Friday';
+        return $label;
     }
 
     /**
-     * Black Friday badge. A "was" price is separate and only exists when the
+     * Sale badge. A "was" price is separate and only exists when the
      * sale price is lower than the current selling price.
      */
     public function showsPromoBadge(): bool

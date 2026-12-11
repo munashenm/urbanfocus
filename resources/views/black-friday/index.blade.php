@@ -1,22 +1,22 @@
 @extends('layouts.app')
 
-@section('title', 'Black Friday Specials | Urban Focus')
-@section('meta_description', 'Black Friday specials on laptops, networking, CCTV and IT products from Urban Focus. Sale prices include VAT and return to the normal price when the offer ends.')
-@section('canonical', route('black-friday'))
+@section('title', 'Specials | Urban Focus')
+@section('meta_description', 'Specials on laptops, networking, CCTV and IT products from Urban Focus. Sale prices include VAT.')
+@section('canonical', route('specials'))
 
 @section('content')
 <div class="container py-4">
     <nav aria-label="breadcrumb">
         <ol class="breadcrumb">
             <li class="breadcrumb-item"><a href="{{ route('home') }}">Home</a></li>
-            <li class="breadcrumb-item active" aria-current="page">Black Friday</li>
+            <li class="breadcrumb-item active" aria-current="page">Specials</li>
         </ol>
     </nav>
 
-    <h1 class="h2 mb-2">Black Friday Specials</h1>
-    <p class="text-muted mb-4">Prices include VAT. Each product returns to its normal price when its sale ends.</p>
+    <h1 class="h2 mb-2">Specials</h1>
+    <p class="text-muted mb-4">Prices include VAT.</p>
 
-    <form method="GET" action="{{ route('black-friday') }}" class="row g-2 align-items-end mb-4">
+    <form method="GET" action="{{ route('specials') }}" class="row g-2 align-items-end mb-4">
         <div class="col-sm-6 col-md-4">
             <label for="bf-category" class="form-label">Category</label>
             <select id="bf-category" name="category" class="form-select">

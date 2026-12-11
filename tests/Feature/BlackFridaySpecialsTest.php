@@ -95,7 +95,7 @@ class BlackFridaySpecialsTest extends TestCase
             ->assertSee('Black Friday', false)
             ->assertSee('R 59,999.00', false)
             ->assertDontSee('Was R', false);
-        $this->get(route('black-friday'))
+        $this->get(route('specials'))
             ->assertOk()
             ->assertSee($laptop->name, false)
             ->assertSee($drive->name, false);
@@ -154,14 +154,14 @@ class BlackFridaySpecialsTest extends TestCase
             'in_stock' => true,
         ]);
 
-        $page = $this->get(route('black-friday'))->assertOk()->getContent();
+        $page = $this->get(route('specials'))->assertOk()->getContent();
         $home = $this->get(route('home'))->assertOk()->getContent();
         $this->assertLessThan(strpos($page, 'Deep Discount Router'), strpos($page, $gpu->name));
         $sectionStart = strpos($home, 'bf-home-specials');
         $section = substr($home, $sectionStart, strpos($home, '</section>', $sectionStart) - $sectionStart);
         $this->assertLessThan(strpos($section, 'Deep Discount Router'), strpos($section, $gpu->name));
 
-        $this->get('/specials')->assertRedirect('/black-friday');
+        $this->get('/black-friday')->assertRedirect('/specials');
     }
 
     public function test_esquire_sync_keeps_the_special_price_and_still_updates_other_products(): void

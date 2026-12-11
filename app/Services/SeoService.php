@@ -593,6 +593,7 @@ class SeoService
         $urls = [
             ['loc' => url('/'), 'changefreq' => 'daily', 'priority' => '1.0'],
             ['loc' => route('shop.index'), 'changefreq' => 'daily', 'priority' => '0.9'],
+            ['loc' => route('specials'), 'changefreq' => 'daily', 'priority' => '0.8'],
             ['loc' => route('contact'), 'changefreq' => 'monthly', 'priority' => '0.6'],
         ];
 

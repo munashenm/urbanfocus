@@ -61,7 +61,7 @@
             <ul class="navbar-nav ms-xl-auto align-items-xl-center gap-xl-1">
                 <li class="nav-item"><a class="nav-link {{ request()->routeIs('home') ? 'active' : '' }}" href="{{ route('home') }}">Home</a></li>
                 @if(!empty($blackFridayActive))
-                    <li class="nav-item"><a class="nav-link {{ request()->routeIs('black-friday') ? 'active' : '' }}" href="{{ route('black-friday') }}">Black Friday</a></li>
+                    <li class="nav-item"><a class="nav-link {{ request()->routeIs('specials') ? 'active' : '' }}" href="{{ route('specials') }}">Specials</a></li>
                 @endif
                 <li class="nav-item dropdown mega-dropdown">
                     <a class="nav-link dropdown-toggle {{ request()->routeIs('shop.*') || request()->routeIs('categories.*') ? 'active' : '' }}" href="#" data-bs-toggle="dropdown" data-bs-auto-close="outside">Shop</a>
