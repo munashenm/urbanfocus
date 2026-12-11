@@ -1,8 +1,6 @@
 <?php
 
-use App\Models\Setting;
 use App\Services\SeoIndexPolicy;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 if (! function_exists('public_asset_version')) {
@@ -481,46 +479,6 @@ if (! function_exists('business_phone_e164')) {
         }
 
         return '+'.$digits;
-    }
-}
-
-if (! function_exists('business_configured_value')) {
-    /**
-     * Admin settings override env/config. A saved empty string stays empty
-     * so the storefront does not fall back to a stale env value.
-     */
-    function business_configured_value(string $settingKey, string $configKey): string
-    {
-        $fromConfig = trim((string) config($configKey, ''));
-
-        try {
-            if (! Schema::hasTable('settings')) {
-                return $fromConfig;
-            }
-
-            $stored = Setting::get($settingKey, null);
-            if ($stored === null) {
-                return $fromConfig;
-            }
-
-            return trim((string) $stored);
-        } catch (Throwable) {
-            return $fromConfig;
-        }
-    }
-}
-
-if (! function_exists('business_vat_number')) {
-    function business_vat_number(): string
-    {
-        return business_configured_value('business_vat_number', 'business.vat_number');
-    }
-}
-
-if (! function_exists('business_company_reg')) {
-    function business_company_reg(): string
-    {
-        return business_configured_value('business_company_reg', 'business.company_reg');
     }
 }
 

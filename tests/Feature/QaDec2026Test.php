@@ -3,16 +3,11 @@
 namespace Tests\Feature;
 
 use App\Models\Category;
-use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductImage;
-use App\Models\Quotation;
-use App\Models\Setting;
 use App\Models\User;
 use App\Services\CategoryMapperService;
 use App\Services\FeedService;
-use App\Services\InvoiceService;
-use App\Services\QuotationService;
 use App\Support\CategoryTree;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -45,69 +40,6 @@ class QaDec2026Test extends TestCase
         $this->assertStringNotContainsString('cdn.jsdelivr.net', $html);
         $this->assertStringContainsString('inter-latin.woff2', $html);
         $this->assertStringContainsString('bootstrap.min.css', $html);
-    }
-
-    public function test_registration_numbers_follow_config_and_admin_settings(): void
-    {
-        config([
-            'business.vat_number' => '',
-            'business.company_reg' => '',
-        ]);
-
-        $hidden = $this->get(route('contact'))->assertOk()->getContent();
-        $this->assertStringNotContainsString('VAT No:', $hidden);
-        $this->assertStringNotContainsString('Reg No:', $hidden);
-
-        config([
-            'business.vat_number' => '4123456789',
-            'business.company_reg' => '2020/123456/07',
-        ]);
-
-        $shown = $this->get(route('contact'))->assertOk()->getContent();
-        $this->assertStringContainsString('VAT No: 4123456789', $shown);
-        $this->assertStringContainsString('Reg No: 2020/123456/07', $shown);
-
-        Setting::set('business_vat_number', '4999888777');
-        Setting::set('business_company_reg', '');
-        config([
-            'business.vat_number' => '4123456789',
-            'business.company_reg' => '2020/123456/07',
-        ]);
-
-        $overridden = $this->get(route('contact'))->assertOk()->getContent();
-        $this->assertStringContainsString('VAT No: 4999888777', $overridden);
-        $this->assertStringNotContainsString('Reg No:', $overridden);
-        $this->assertStringNotContainsString('2020/123456/07', $overridden);
-
-        $product = Product::factory()->create(['stock_quantity' => 3, 'manage_stock' => true, 'in_stock' => true]);
-        $checkout = $this->withSession(['cart' => [$product->id => 1]])->get(route('checkout.index'));
-        $checkout->assertOk();
-        $checkout->assertSee('VAT No: 4999888777', false);
-        $checkout->assertDontSee('Reg No:', false);
-
-        $order = Order::create([
-            'order_number' => 'UF-1001',
-            'payment_status' => 'pending',
-            'subtotal' => 100,
-            'total' => 100,
-            'customer_email' => 'buyer@example.com',
-            'billing_first_name' => 'Amina',
-            'billing_last_name' => 'Radebe',
-            'billing_address_line_1' => '1 Main Road',
-            'billing_city' => 'Pretoria',
-            'billing_province' => 'Gauteng',
-            'billing_postal_code' => '0002',
-        ]);
-        $invoice = view('invoices.show', app(InvoiceService::class)->data($order))->render();
-        $this->assertStringContainsString('VAT No: 4999888777', $invoice);
-        $this->assertStringNotContainsString('Reg No:', $invoice);
-
-        $quotation = Quotation::create([
-            'quotation_number' => 'Q-1001',
-            'customer_name' => 'Amina Radebe',
-        ]);
-        $quote = view('quotations.document', app(QuotationService::class)->documentData($quotation))->render();
-        $this->assertStringContainsString('VAT No: 4999888777', $quote);
     }
 
     public function test_stock_tones_are_distinct_and_out_of_stock_sorts_last(): void
