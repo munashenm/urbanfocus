@@ -10,6 +10,7 @@ use App\Models\Product;
 use App\Services\BlackFridaySpecialService;
 use App\Services\CatalogDeduper;
 use App\Services\CategoryMapperService;
+use App\Services\HomepageProductRotation;
 use App\Support\SafeCache;
 use App\Support\StorefrontCache;
 use Illuminate\Support\Collection;
@@ -22,10 +23,13 @@ class HomeController extends Controller
     public function index(): View
     {
         $limit = (int) config('homepage.row_limit', 8);
+        $rotationSeconds = app(HomepageProductRotation::class)->rotationSeconds();
+        $bucket = intdiv(time(), $rotationSeconds);
 
         [$popularProducts, $topSellers, $laptopProducts, $networkingProducts, $securityProducts, $specialistProducts, $featuredProducts] = $this->remember(
-            'home.product_rows_v4',
-            fn () => $this->homepageProductRows($limit)
+            'home.product_rows_v6.'.$bucket,
+            fn () => $this->homepageProductRows($limit),
+            (int) ceil($rotationSeconds / 60)
         );
 
         $categories = $this->remember('home.categories_v4', fn () => $this->homepageCategories());
@@ -484,7 +488,9 @@ class HomeController extends Controller
             return collect();
         }
 
-        return $this->rejectExcludedAvailability($query->take($limit * 4)->get())->take($limit)->values();
+        return $this->rejectExcludedAvailability(
+            app(HomepageProductRotation::class)->take($query, $limit * 4)
+        )->take($limit)->values();
     }
 
     /**
