@@ -49,6 +49,7 @@ class PublicAssetController extends Controller
 
         return str_starts_with($path, 'css/')
             || str_starts_with($path, 'js/')
+            || str_starts_with($path, 'fonts/')
             || str_starts_with($path, 'images/');
     }
 

@@ -6,6 +6,7 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Services\CatalogBrowseService;
 use App\Services\CategoryMapperService;
+use App\Services\ListingSpecFilterService;
 use App\Services\SearchService;
 use App\Services\SeoService;
 use App\Support\StorefrontCache;
@@ -21,6 +22,7 @@ class ShopController extends Controller
         protected SeoService $seo,
         protected CategoryMapperService $categoryMapper,
         protected CatalogBrowseService $browse,
+        protected ListingSpecFilterService $specFilters,
     ) {}
 
     public function index(Request $request): View|RedirectResponse
@@ -44,21 +46,22 @@ class ShopController extends Controller
 
         if ($searchTerm !== '') {
             $query = $this->search->productQuery($searchTerm);
-            if ((clone $query)->count() === 0) {
-                $query = $this->search->productQuery($searchTerm, fuzzy: true);
-            }
             Product::applyStorefrontStockFilter($query, $request);
         } else {
             $query = Product::with(['category', 'images'])->where('is_active', true);
             Product::applyStorefrontStockFilter($query, $request);
         }
 
+        $listingCategory = null;
         if ($categorySlug = $request->get('category')) {
-            $category = $this->categoryMapper->resolveCategoryForFilter((string) $categorySlug);
-            if ($category) {
-                $query->whereIn('category_id', Category::descendantIds($category->id));
+            $listingCategory = $this->categoryMapper->resolveCategoryForFilter((string) $categorySlug);
+            if ($listingCategory) {
+                $query->whereIn('category_id', Category::descendantIds($listingCategory->id));
             }
         }
+
+        $specFilters = $this->specFilters->filtersFor($listingCategory);
+        $this->specFilters->apply($query, $request, $specFilters);
 
         if ($brand = $request->get('brand')) {
             $query->where('brand', $brand);
@@ -108,6 +111,7 @@ class ShopController extends Controller
         $isParameterised = $request->hasAny([
             'q', 'category', 'brand', 'deals', 'price_min', 'price_max',
             'filter_brand', 'filter_cat', 'min_price', 'max_price',
+            'cpu', 'ram', 'storage', 'screen',
         ])
             || ! $this->browse->isDefaultSort($request)
             || $products->currentPage() > 1;
@@ -120,10 +124,16 @@ class ShopController extends Controller
             ]
             : $this->seo->paginationMeta($products, route('shop.index'));
 
+        $searchSuggestions = ($searchTerm !== '' && $products->isEmpty())
+            ? $this->search->emptyState($searchTerm)
+            : null;
+
         return view('shop.index', [
             'products' => $products,
             'categories' => $categories,
             'brands' => $brands,
+            'specFilters' => $specFilters,
+            'searchSuggestions' => $searchSuggestions,
             'showCategoryDirectory' => ! $isParameterised,
             'currentSort' => $sort,
             'paginationMeta' => $paginationMeta,

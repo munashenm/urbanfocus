@@ -6,6 +6,7 @@ use App\Services\CatalogDeduper;
 use App\Services\CatalogMediaHealthService;
 use App\Services\CatalogOosPolicy;
 use App\Services\InternalPricingCopySanitizer;
+use App\Support\ShippingQuote;
 use App\Support\WarrantyCopy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -170,12 +171,15 @@ class Product extends Model
     public function promoLabel(): string
     {
         $label = trim((string) $this->promo_label);
+        if ($label === '' || preg_match('/^(black friday( specials)?|bf deals)$/i', $label) === 1) {
+            return 'Specials';
+        }
 
-        return $label !== '' ? $label : 'Black Friday';
+        return $label;
     }
 
     /**
-     * Black Friday badge. A "was" price is separate and only exists when the
+     * Sale badge. A "was" price is separate and only exists when the
      * sale price is lower than the current selling price.
      */
     public function showsPromoBadge(): bool
@@ -416,6 +420,28 @@ class Product extends Model
         return $this->stock_quantity > 0;
     }
 
+    /**
+     * Listing sort key: purchasable rows first, out of stock after them.
+     */
+    public static function availabilityRankSql(): string
+    {
+        return 'CASE WHEN (manage_stock = 1 AND stock_quantity > 0) OR (manage_stock = 0 AND in_stock = 1) THEN 0 ELSE 1 END';
+    }
+
+    /**
+     * Visual stock state. On-order and backorder labels are not in-stock green.
+     */
+    public function stockTone(): string
+    {
+        $key = $this->availabilityKey();
+
+        if (in_array($key, ['available_on_order', 'special_order_eu', 'eu_stock'], true) || $this->isQuoteOnly()) {
+            return 'on-order';
+        }
+
+        return $this->isAvailable() ? 'in-stock' : 'out-stock';
+    }
+
     public function publicationStatus(): string
     {
         if ($this->trashed()) {
@@ -588,21 +614,12 @@ class Product extends Model
         $query->withoutDuplicateListings();
 
         if (config('catalog.hide_out_of_stock', true)) {
-            if ($request?->boolean('include_out_of_stock')) {
-                if (config('catalog.deprioritize_out_of_stock', true)) {
-                    $query->orderByRaw(
-                        'CASE WHEN (manage_stock = 1 AND stock_quantity > 0) OR (manage_stock = 0 AND in_stock = 1) THEN 0 ELSE 1 END'
-                    );
+            if (! $request?->boolean('include_out_of_stock')) {
+                if (config('catalog.list_eligible_out_of_stock', true)) {
+                    $query->availableOrListableOos();
+                } else {
+                    $query->availableInStock();
                 }
-            } elseif (config('catalog.list_eligible_out_of_stock', true)) {
-                $query->availableOrListableOos();
-                if (config('catalog.deprioritize_out_of_stock', true)) {
-                    $query->orderByRaw(
-                        'CASE WHEN (manage_stock = 1 AND stock_quantity > 0) OR (manage_stock = 0 AND in_stock = 1) THEN 0 ELSE 1 END'
-                    );
-                }
-            } else {
-                $query->availableInStock();
             }
 
             return;
@@ -1344,6 +1361,16 @@ class Product extends Model
             $schema['offers']['price'] = number_format((float) $this->effective_price, 2, '.', '');
         }
 
+        $shippingDetails = $this->schemaShippingDetails();
+        if ($shippingDetails !== null) {
+            $schema['offers']['shippingDetails'] = $shippingDetails;
+        }
+
+        $returnPolicy = $this->schemaReturnPolicy();
+        if ($returnPolicy !== null) {
+            $schema['offers']['hasMerchantReturnPolicy'] = $returnPolicy;
+        }
+
         if ($this->primary_image_url) {
             $images = array_filter(array_merge(
                 [$this->primary_image_url],
@@ -1416,6 +1443,73 @@ class Product extends Model
                 ],
             ], $faqs),
         ];
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    protected function schemaShippingDetails(): ?array
+    {
+        $country = trim((string) config('google-merchant.shipping.country', config('google-merchant.country', 'ZA')));
+        if ($country === '') {
+            return null;
+        }
+
+        $currency = (string) config('google-merchant.currency', 'ZAR');
+        $details = [
+            '@type' => 'OfferShippingDetails',
+            'shippingRate' => [
+                '@type' => 'MonetaryAmount',
+                'value' => number_format(ShippingQuote::charge((float) $this->effective_price), 2, '.', ''),
+                'currency' => $currency,
+            ],
+            'shippingDestination' => [
+                '@type' => 'DefinedRegion',
+                'addressCountry' => $country,
+            ],
+        ];
+
+        $days = (int) config('shipping.default_delivery_days', 0);
+        if ($days > 0) {
+            $details['deliveryTime'] = [
+                '@type' => 'ShippingDeliveryTime',
+                'transitTime' => [
+                    '@type' => 'QuantitativeValue',
+                    'minValue' => $days,
+                    'maxValue' => $days,
+                    'unitCode' => 'DAY',
+                ],
+            ];
+        }
+
+        return $details;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    protected function schemaReturnPolicy(): ?array
+    {
+        $days = config('google-merchant.return_days');
+        if ($days === null || $days === '' || (int) $days <= 0) {
+            return null;
+        }
+
+        $country = trim((string) config('google-merchant.country', 'ZA'));
+        $policy = [
+            '@type' => 'MerchantReturnPolicy',
+            'applicableCountry' => $country !== '' ? $country : 'ZA',
+            'returnPolicyCategory' => 'https://schema.org/MerchantReturnFiniteReturnWindow',
+            'merchantReturnDays' => (int) $days,
+            'url' => config('google-merchant.return_policy_url') ?: route('returns'),
+        ];
+
+        $fees = trim((string) config('google-merchant.return_fees', ''));
+        if ($fees !== '') {
+            $policy['returnFees'] = $fees;
+        }
+
+        return $policy;
     }
 
     public function schemaAvailabilityUrl(): string

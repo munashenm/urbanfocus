@@ -4,8 +4,8 @@ namespace App\Services;
 
 use App\Models\Product;
 use App\Models\Quotation;
-use App\Models\QuotationItem;
 use App\Models\Quote;
+use Carbon\Carbon;
 use Illuminate\Support\Collection;
 
 class QuotationService
@@ -28,7 +28,7 @@ class QuotationService
         return sprintf('%s-%s-%05d', $prefix, $year, $seq);
     }
 
-    public function defaultValidUntil(): \Carbon\Carbon
+    public function defaultValidUntil(): Carbon
     {
         return now()->addDays((int) config('quotation.default_validity_days', 14))->startOfDay();
     }

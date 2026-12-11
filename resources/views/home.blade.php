@@ -11,9 +11,9 @@
 
 @section('content')
 @if(!empty($blackFridayActive))
-    <section class="bf-banner" aria-label="Black Friday">
+    <section class="bf-banner" aria-label="Specials">
         <div class="container">
-            <a href="{{ route('black-friday') }}">Black Friday specials are on. View the sale prices.</a>
+            <a href="{{ route('specials') }}">Specials are on. View the sale prices.</a>
         </div>
     </section>
 @endif
@@ -32,7 +32,11 @@
                         <div class="row align-items-center min-vh-50">
                             <div class="col-lg-7 hero-content py-5">
                                 <span class="hero-eyebrow">{{ $slide['eyebrow'] }}</span>
-                                <h1 class="hero-title">{{ $slide['title'] }}</h1>
+                                @if($i === 0)
+                                    <h1 class="hero-title">{{ $slide['title'] }}</h1>
+                                @else
+                                    <h2 class="hero-title">{{ $slide['title'] }}</h2>
+                                @endif
                                 <p class="hero-lead">{{ $slide['subtitle'] }}</p>
                                 <div class="d-flex flex-wrap gap-2 mb-4">
                                     @php
@@ -63,10 +67,9 @@
     <div class="container">
         <div class="section-header d-flex flex-wrap justify-content-between align-items-end gap-2 mb-4">
             <div>
-                <h2 id="bf-home-heading" class="section-title mb-0">Black Friday Specials</h2>
-                <p class="section-subtitle text-muted mb-0 mt-1">Deals end 30 November</p>
+                <h2 id="bf-home-heading" class="section-title mb-0">Specials</h2>
             </div>
-            <a href="{{ route('black-friday') }}" class="btn btn-primary">View all specials</a>
+            <a href="{{ route('specials') }}" class="btn btn-primary">View all specials</a>
         </div>
         <div class="bf-home-row">
             @foreach($blackFridayProducts as $product)

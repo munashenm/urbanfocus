@@ -41,6 +41,7 @@ class CatalogBrowseService
     public function applySort(Builder $query, string $sort, ?string $search = null): void
     {
         $query->reorder();
+        $query->orderByRaw(Product::availabilityRankSql());
 
         match ($sort) {
             'price_asc' => $this->orderByEffectivePrice($query, 'ASC'),

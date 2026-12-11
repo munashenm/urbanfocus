@@ -14,6 +14,9 @@
                     </a>
                 </div>
                 <h1 class="h4 fw-bold mb-4 text-center">Login</h1>
+                @if(session('status'))
+                    <div class="alert alert-success" role="status">{{ session('status') }}</div>
+                @endif
                 <form method="POST" action="{{ route('login') }}">
                     @csrf
                     <div class="mb-3">
@@ -31,7 +34,8 @@
                     </div>
                     <button type="submit" class="btn btn-primary w-100">Login</button>
                 </form>
-                <p class="text-center mt-3 mb-0 small">Don't have an account? <a href="{{ route('register') }}">Register</a></p>
+                <p class="text-center mt-3 mb-1 small"><a href="{{ route('password.request') }}">Forgot your password?</a></p>
+                <p class="text-center mb-0 small">Don't have an account? <a href="{{ route('register') }}">Register</a></p>
             </div>
         </div>
     </div>

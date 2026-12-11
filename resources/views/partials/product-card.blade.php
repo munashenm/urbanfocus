@@ -1,9 +1,20 @@
 @php
     $discount = $product->discountPercent();
+    $cardImage = $product->display_image_url;
+    $eagerImage = !empty($eagerImage);
 @endphp
-<div class="product-card h-100{{ $product->isAvailable() ? '' : ' is-unavailable' }}">
+<div class="product-card h-100{{ $product->stockTone() === 'out-stock' ? ' is-unavailable' : '' }}">
     <a href="{{ route('products.show', $product) }}" class="product-card-image d-block">
-        <img src="{{ $product->display_image_url }}" alt="{{ $product->imageAlt() }}" loading="lazy" width="300" height="300" decoding="async">
+        <img
+            src="{{ responsive_image_url($cardImage, 480) }}"
+            srcset="{{ responsive_image_url($cardImage, 320) }} 320w, {{ responsive_image_url($cardImage, 480) }} 480w, {{ responsive_image_url($cardImage, 640) }} 640w"
+            sizes="(max-width: 575px) 46vw, (max-width: 991px) 30vw, 240px"
+            alt="{{ $product->imageAlt() }}"
+            width="300"
+            height="300"
+            @if($eagerImage) loading="eager" fetchpriority="high" @else loading="lazy" fetchpriority="low" @endif
+            decoding="async"
+        >
         @if($product->showsPromoBadge())
             <span class="badge-black-friday">{{ $product->promoLabel() }}@if($discount) · {{ $discount }}% off @endif</span>
         @elseif(!empty($product->is_deal))
@@ -31,7 +42,7 @@
                     <span class="price-current">R {{ number_format($product->effective_price, 2) }}</span>
                 @endif
             </div>
-            <div class="product-stock {{ $product->isAvailable() ? 'in-stock' : 'out-stock' }}">
+            <div class="product-stock {{ $product->stockTone() }}">
                 {{ $product->availabilityLabel() }}
             </div>
             @if($product->isQuoteOnly())

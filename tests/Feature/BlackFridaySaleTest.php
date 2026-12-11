@@ -23,7 +23,7 @@ class BlackFridaySaleTest extends TestCase
         config(['shipping.flat_rate' => 150, 'shipping.free_threshold' => 1500]);
 
         $product = Product::factory()->create([
-            'name' => 'Black Friday Laptop',
+            'name' => 'Sale Window Laptop',
             'price' => 2000,
             'sale_price' => 1200,
             'sale_starts_at' => now()->subDay(),
@@ -34,19 +34,25 @@ class BlackFridaySaleTest extends TestCase
 
         $this->get(route('products.show', $product))
             ->assertOk()
-            ->assertSee('Black Friday', false)
+            ->assertSee('Specials', false)
+            ->assertDontSee('Black Friday', false)
             ->assertSee('40% off', false)
             ->assertSee('Was R 2,000.00', false)
             ->assertSee('R 1,200.00', false);
 
-        $this->get(route('black-friday'))
+        $this->get(route('specials'))
             ->assertOk()
-            ->assertSee('Black Friday Specials | Urban Focus', false)
+            ->assertSee('Specials | Urban Focus', false)
+            ->assertDontSee('Black Friday', false)
             ->assertSee($product->name, false);
+
+        $this->get('/black-friday?sort=price_asc')
+            ->assertRedirect(route('specials', ['sort' => 'price_asc']));
 
         $this->get(route('home'))
             ->assertOk()
-            ->assertSee('/black-friday', false);
+            ->assertSee('/specials', false)
+            ->assertDontSee('/black-friday', false);
 
         $this->withSession(['cart' => [$product->id => 1]])
             ->get(route('cart.index'))
@@ -77,13 +83,14 @@ class BlackFridaySaleTest extends TestCase
             ->assertDontSee('Was R', false)
             ->assertDontSee('badge-black-friday', false);
 
-        $this->get(route('black-friday'))
+        $this->get(route('specials'))
             ->assertOk()
             ->assertSee('No specials right now', false)
             ->assertDontSee($product->name, false);
 
         $this->get(route('home'))
             ->assertOk()
+            ->assertDontSee('/specials', false)
             ->assertDontSee('/black-friday', false);
     }
 
@@ -170,7 +177,7 @@ class BlackFridaySaleTest extends TestCase
         $this->assertStringNotContainsString('g:sale_price', $this->feedItem($xml, $expired->sku));
         $this->assertStringNotContainsString('g:sale_price', $this->feedItem($xml, $regular->sku));
 
-        $this->get(route('black-friday'))->assertDontSee($scheduled->name, false);
+        $this->get(route('specials'))->assertDontSee($scheduled->name, false);
     }
 
     public function test_sale_commands_dry_run_and_restore_previous_values(): void

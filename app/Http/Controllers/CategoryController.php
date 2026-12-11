@@ -9,6 +9,7 @@ use App\Models\Product;
 use App\Services\CatalogBrowseService;
 use App\Services\CatalogFilterService;
 use App\Services\CategoryMapperService;
+use App\Services\ListingSpecFilterService;
 use App\Services\SeoService;
 use App\Support\StorefrontCache;
 use Illuminate\Http\RedirectResponse;
@@ -22,6 +23,7 @@ class CategoryController extends Controller
         protected CategoryMapperService $categoryMapper,
         protected SeoService $seo,
         protected CatalogBrowseService $browse,
+        protected ListingSpecFilterService $specFilters,
     ) {}
 
     public function show(string $category, Request $request): View|RedirectResponse
@@ -154,6 +156,9 @@ class CategoryController extends Controller
             $query->whereRaw(Product::effectivePriceSql().' <= ?', [$now, $now, (float) $max]);
         }
 
+        $specFilters = $this->specFilters->filtersFor($category);
+        $this->specFilters->apply($query, $request, $specFilters);
+
         $sort = $this->browse->requestedSort($request);
         $this->browse->applySort($query, $sort);
 
@@ -198,7 +203,7 @@ class CategoryController extends Controller
             $breadcrumbs[] = ['name' => $crumb['name'], 'url' => $crumb['category']->url()];
         }
 
-        $hasFilters = $request->hasAny(['brand', 'price_min', 'price_max', 'filter_brand', 'filter_cat', 'min_price', 'max_price', 'q'])
+        $hasFilters = $request->hasAny(['brand', 'price_min', 'price_max', 'filter_brand', 'filter_cat', 'min_price', 'max_price', 'q', 'cpu', 'ram', 'storage', 'screen'])
             || ! $this->browse->isDefaultSort($request);
 
         $paginationMeta = $hasFilters
@@ -213,6 +218,7 @@ class CategoryController extends Controller
             'category' => $category,
             'products' => $products,
             'brands' => $brands,
+            'specFilters' => $specFilters,
             'relatedBrandModels' => $relatedBrandModels,
             'subcategories' => $subcategories,
             'siblingCategories' => $siblingCategories,

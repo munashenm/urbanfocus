@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\ProductImage;
 use App\Services\CategoryMapperService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
@@ -16,13 +17,13 @@ class HomepageCatalogueTest extends TestCase
 
     public function test_homepage_shows_popular_sa_categories_instead_of_daily_deals(): void
     {
-        Product::factory()->create([
+        $this->pictured([
             'name' => 'UniFi Switch Ultra',
             'is_deal' => true,
             'price' => 4500,
             'sale_price' => 3950,
         ]);
-        Product::factory()->create([
+        $this->pictured([
             'name' => 'Dell Latitude 5440',
             'brand' => 'Dell',
             'is_featured' => false,
@@ -41,24 +42,24 @@ class HomepageCatalogueTest extends TestCase
 
     public function test_homepage_hides_hdmi_and_helmet_accessories(): void
     {
-        Product::factory()->create([
+        $this->pictured([
             'name' => 'HDMI Port Socket (1Pieces) Compatible with PS5',
             'brand' => 'Sony Playstation 5',
             'sku' => null,
             'slug' => 'hdmi-port-socket-ps5',
         ]);
-        Product::factory()->create([
+        $this->pictured([
             'name' => 'UrbanFocus SmartGuard BWC-P3 4G Helmet Camera',
             'brand' => 'Urban Focus',
             'sku' => 'UF-BWC-P3-4G-HELMET',
             'slug' => 'smartguard-helmet-camera',
         ]);
-        Product::factory()->create([
+        $this->pictured([
             'name' => 'UniFi Switch Ultra',
             'brand' => 'Ubiquiti',
             'slug' => 'unifi-switch-ultra',
         ]);
-        Product::factory()->create([
+        $this->pictured([
             'name' => 'Dell Latitude 5440',
             'brand' => 'Dell',
             'slug' => 'dell-latitude-5440',
@@ -76,7 +77,7 @@ class HomepageCatalogueTest extends TestCase
 
     public function test_homepage_hides_sparse_featured_leftovers(): void
     {
-        Product::factory()->create([
+        $this->pictured([
             'name' => 'Outdoor Telecom Cabinet',
             'is_featured' => true,
             'is_deal' => true,
@@ -228,7 +229,7 @@ class HomepageCatalogueTest extends TestCase
             'is_active' => true,
             'sort_order' => 1,
         ]);
-        Product::factory()->create([
+        $this->pictured([
             'name' => 'UniFi Switch Ultra',
             'brand' => 'Ubiquiti',
         ]);
@@ -362,31 +363,31 @@ class HomepageCatalogueTest extends TestCase
         $specialist = Category::query()->where('slug', 'specialist-technology')->whereNull('parent_id')->firstOrFail();
 
         foreach (range(1, 12) as $i) {
-            Product::factory()->create([
+            $this->pictured([
                 'name' => "UniFi Switch Ultra {$i}",
                 'brand' => 'Ubiquiti',
                 'sku' => "NET-SW-{$i}",
                 'category_id' => $networking->id,
             ]);
-            Product::factory()->create([
+            $this->pictured([
                 'name' => "Dell Latitude 544{$i}",
                 'brand' => 'Dell',
                 'sku' => "LAP-DELL-{$i}",
                 'category_id' => $laptops->id,
             ]);
-            Product::factory()->create([
+            $this->pictured([
                 'name' => "Hikvision Dome Camera {$i}",
                 'brand' => 'Hikvision',
                 'sku' => "CCTV-HK-{$i}",
                 'category_id' => $security->id,
             ]);
-            Product::factory()->create([
+            $this->pictured([
                 'name' => "NAS Storage Unit {$i}",
                 'brand' => 'ASUS',
                 'sku' => "STOR-{$i}",
                 'category_id' => $storage->id,
             ]);
-            Product::factory()->create([
+            $this->pictured([
                 'name' => "Nitrokey Passkey FIDO2 {$i}",
                 'brand' => 'Nitrokey',
                 'sku' => "UF-NK-{$i}",
@@ -394,6 +395,19 @@ class HomepageCatalogueTest extends TestCase
                 'is_featured' => $i <= 4,
             ]);
         }
+    }
+
+    protected function pictured(array $attributes): Product
+    {
+        $product = Product::factory()->create($attributes);
+        ProductImage::query()->create([
+            'product_id' => $product->id,
+            'path' => 'products/home-'.$product->id.'.jpg',
+            'is_primary' => true,
+            'alt_text' => $product->name,
+        ]);
+
+        return $product;
     }
 
     protected function productCardsInSection(string $html, string $title): int

@@ -27,8 +27,8 @@
     @endif
     <link rel="canonical" href="{{ seo_canonical_url(trim($__env->yieldContent('canonical')) ?: null) }}">
     <meta property="og:site_name" content="{{ config('app.name') }}">
-    <meta property="og:title" content="@yield('og_title', trim($__env->yieldContent('title')))">
-    <meta property="og:description" content="@yield('og_description', trim($__env->yieldContent('meta_description')))">
+    <meta property="og:title" content="{!! trim($__env->yieldContent('og_title') ?: $__env->yieldContent('title')) !!}">
+    <meta property="og:description" content="{!! trim($__env->yieldContent('og_description') ?: $__env->yieldContent('meta_description')) !!}">
     <meta property="og:url" content="{{ seo_canonical_url(trim($__env->yieldContent('canonical')) ?: null) }}">
     <meta property="og:type" content="@yield('og_type', 'website')">
     <meta property="og:locale" content="{{ config('seo.defaults.locale', 'en_ZA') }}">
@@ -45,8 +45,8 @@
         <meta property="og:image" content="{{ asset('images/logo-stacked.png') }}">
     @endif
     <meta name="twitter:card" content="@yield('twitter_card', 'summary')">
-    <meta name="twitter:title" content="@yield('og_title', trim($__env->yieldContent('title')))">
-    <meta name="twitter:description" content="@yield('og_description', trim($__env->yieldContent('meta_description')))">
+    <meta name="twitter:title" content="{!! trim($__env->yieldContent('og_title') ?: $__env->yieldContent('title')) !!}">
+    <meta name="twitter:description" content="{!! trim($__env->yieldContent('og_description') ?: $__env->yieldContent('meta_description')) !!}">
     @hasSection('og_image')
         <meta name="twitter:image" content="@yield('og_image')">
         @hasSection('og_image_alt')
@@ -59,11 +59,12 @@
     <link rel="icon" href="{{ asset('favicon.png') }}" type="image/png" sizes="32x32">
     <link rel="apple-touch-icon" href="{{ asset('images/favicon.png') }}">
     <meta name="theme-color" content="#0a1628">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preload" href="{{ public_asset_url('fonts/inter-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="{{ public_asset_url('css/bootstrap.min.css') }}" as="style">
     <link rel="preload" href="{{ public_asset_url('css/app.css') }}" as="style">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="preload" href="{{ asset('images/logo.png') }}" as="image">
+    <link href="{{ public_asset_url('css/inter.css') }}" rel="stylesheet">
+    <link href="{{ public_asset_url('css/bootstrap.min.css') }}" rel="stylesheet">
     <link href="{{ public_asset_url('css/app.css') }}" rel="stylesheet">
     @stack('head')
     @stack('schema')
@@ -91,7 +92,7 @@
         @include('partials.chat-widget')
     @endif
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" defer></script>
+    <script src="{{ public_asset_url('js/bootstrap.bundle.min.js') }}" defer></script>
     <script src="{{ asset('js/search.js') }}" defer></script>
     <script src="{{ asset('js/analytics-events.js') }}" defer></script>
     @stack('scripts')

@@ -20,8 +20,10 @@ class StorefrontQaFixesTest extends TestCase
     {
         $html = $this->get(route('home'))->assertOk()->getContent();
 
-        $this->assertStringContainsString('Trusted by Businesses Across South Africa', $html);
-        $this->assertStringContainsString('Urban Focus consistently delivers genuine networking gear', $html);
+        $this->assertStringNotContainsString('Thabo M.', $html);
+        $this->assertStringNotContainsString('Sarah K.', $html);
+        $this->assertStringNotContainsString('David N.', $html);
+        $this->assertStringNotContainsString('Urban Focus consistently delivers genuine networking gear', $html);
         $this->assertStringNotContainsString('google-reviews-bar', $html);
         $this->assertStringNotContainsString('Google Reviews', $html);
         $this->assertStringNotContainsString('AggregateRating', $html);

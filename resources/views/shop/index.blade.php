@@ -47,15 +47,37 @@
             @if($products->count())
                 <div class="row g-4">
                     @foreach($products as $product)
-                        <div class="col-6 col-md-4">@include('partials.product-card', ['product' => $product])</div>
+                        <div class="col-6 col-md-4">@include('partials.product-card', ['product' => $product, 'eagerImage' => $loop->first])</div>
                     @endforeach
                 </div>
                 <div class="mt-4">{{ $products->links() }}</div>
             @else
-                <div class="text-center py-5">
-                    <p class="text-muted">No products found.</p>
-                    <a href="{{ route('b2b.source') }}" class="btn btn-outline-primary me-2">Source a Product</a>
-                    <a href="{{ route('shop.index') }}" class="btn btn-primary">Browse All</a>
+                <div class="py-4">
+                    <p class="mb-2">No products matched @if(request('q'))<strong>{{ request('q') }}</strong>@else that filter @endif.</p>
+                    <p class="text-muted">Try a shorter search, a brand name, or browse a category. We can also source it if it is not listed.</p>
+                    @if(request('q') && config('catalog.hide_out_of_stock', true) && !request('include_out_of_stock'))
+                        <p><a href="{{ route('shop.index', array_filter(['q' => request('q'), 'include_out_of_stock' => 1])) }}">Include out-of-stock products</a></p>
+                    @endif
+                    @if(!empty($searchSuggestions['categories']) && $searchSuggestions['categories']->count())
+                        <h2 class="h6 fw-bold mt-4">Browse instead</h2>
+                        <ul class="list-unstyled">
+                            @foreach($searchSuggestions['categories'] as $suggestion)
+                                <li><a href="{{ $suggestion->url() }}">{{ $suggestion->name }}</a></li>
+                            @endforeach
+                        </ul>
+                    @endif
+                    @if(!empty($searchSuggestions['products']) && $searchSuggestions['products']->count())
+                        <h2 class="h6 fw-bold mt-4">Closest matches</h2>
+                        <div class="row g-4">
+                            @foreach($searchSuggestions['products'] as $product)
+                                <div class="col-6 col-md-4">@include('partials.product-card', ['product' => $product, 'eagerImage' => $loop->first])</div>
+                            @endforeach
+                        </div>
+                    @endif
+                    <div class="mt-4">
+                        <a href="{{ route('b2b.source') }}" class="btn btn-outline-primary me-2">Source a Product</a>
+                        <a href="{{ route('shop.index') }}" class="btn btn-primary">Browse All</a>
+                    </div>
                 </div>
             @endif
         </div>

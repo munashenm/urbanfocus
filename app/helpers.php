@@ -1,5 +1,6 @@
 <?php
 
+use App\Services\SeoIndexPolicy;
 use Illuminate\Support\Str;
 
 if (! function_exists('public_asset_version')) {
@@ -84,6 +85,35 @@ if (! function_exists('is_catalog_placeholder_path')) {
         }
 
         return false;
+    }
+}
+
+if (! function_exists('responsive_image_url')) {
+    /**
+     * Same-origin resized variant of a /storage product image.
+     * External URLs and SVGs are returned unchanged.
+     */
+    function responsive_image_url(?string $url, int $width): string
+    {
+        $width = in_array($width, [320, 480, 640, 960], true) ? $width : 480;
+
+        if ($url === null || $url === '') {
+            return product_image_url();
+        }
+
+        $path = (string) (parse_url($url, PHP_URL_PATH) ?? '');
+        $marker = '/storage/';
+        $pos = strpos($path, $marker);
+        if ($pos === false) {
+            return $url;
+        }
+
+        $relative = ltrim(substr($path, $pos + strlen($marker)), '/');
+        if ($relative === '' || str_contains($relative, '..') || str_ends_with(strtolower($relative), '.svg')) {
+            return $url;
+        }
+
+        return url('/img/'.$width.'/'.$relative);
     }
 }
 
@@ -185,8 +215,8 @@ if (! function_exists('seo_canonical_url')) {
                 'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content',
                 'gclid', 'fbclid', 'msclkid', 'ttclid', 'mc_cid', 'mc_eid',
             ]),
-            class_exists(\App\Services\SeoIndexPolicy::class)
-                ? \App\Services\SeoIndexPolicy::JUNK_PARAM_KEYS
+            class_exists(SeoIndexPolicy::class)
+                ? SeoIndexPolicy::JUNK_PARAM_KEYS
                 : [],
         )), true);
 
@@ -523,4 +553,3 @@ if (! function_exists('seo_google_review_profile')) {
         ];
     }
 }
-

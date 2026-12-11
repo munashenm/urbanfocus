@@ -103,6 +103,12 @@ return [
     'row_limit' => 8,
 
     /*
+    | How often homepage product rows change. The eligible ID pool is cached
+    | longer than this; each window shuffles that pool in PHP. No ORDER BY RAND().
+    */
+    'rotation_seconds' => (int) env('HOMEPAGE_ROTATION_SECONDS', 600),
+
+    /*
     | First homepage product row: mix from these category paths (2 each),
     | not whatever was imported most recently (HDMI sockets, helmet cameras).
     */
